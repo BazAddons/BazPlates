@@ -105,6 +105,22 @@ end
 -- One of ours
 ---------------------------------------------------------------------------
 
+-- The corner cut of the plate bars (see Bar.lua), and how much a cut
+-- grows per pixel further out to keep a ring's edges parallel to it.
+local BAR_CHAMFER = 2
+local SLANT = 2 - math.sqrt(2)
+
+local function Ring(plate, out, color)
+    local holder = CreateFrame("Frame", nil, plate)
+    holder:SetPoint("TOPLEFT", plate.health, -out, out)
+    holder:SetPoint("BOTTOMRIGHT", plate.health, out, -out)
+    holder:SetFrameLevel(plate:GetFrameLevel())
+    Skin.CreateBorder(holder, { bands = { { thickness = 2, color = color } }, fillAlpha = 0,
+        chamfer = BAR_CHAMFER + out * SLANT })
+    holder:Hide()
+    return holder
+end
+
 local function Build()
     local plate = CreateFrame("Frame", nil, UIParent)
     plate:SetFrameStrata("BACKGROUND")
@@ -130,15 +146,12 @@ local function Build()
     if host.CastBar then host.CastBar.Build(plate) end
 
     -- Gold around your target; red, further out, around what is attacking
-    -- you. Both can be true at once, so neither replaces the other.
-    plate.mark = plate:CreateTexture(nil, "BACKGROUND")
-    plate.mark:SetPoint("TOPLEFT", plate.health, -2, 2)
-    plate.mark:SetPoint("BOTTOMRIGHT", plate.health, 2, -2)
-    plate.mark:Hide()
-    plate.aggro = plate:CreateTexture(nil, "BACKGROUND", nil, -1)
-    plate.aggro:SetPoint("TOPLEFT", plate.health, -4, 4)
-    plate.aggro:SetPoint("BOTTOMRIGHT", plate.health, 4, -4)
-    plate.aggro:Hide()
+    -- you. Both can be true at once, so neither replaces the other. Each is
+    -- a ring cut at the corners like the bar's border, its cut grown by
+    -- how far out it sits so the edges stay parallel.
+    plate.mark = Ring(plate, 2, Skin.colors.gold)
+    plate.aggro = Ring(plate, 4, { 0.85, 0.12, 0.10, 1 })
+    plate.health:SetFrameLevel(plate:GetFrameLevel() + 2)
 
     return plate
 end
@@ -293,8 +306,6 @@ function Plates:Apply(ours)
 
     ours:ClearAllPoints()
     ours:SetPoint("CENTER", ours:GetParent(), "CENTER", 0, tonumber(Setting("offsetY")) or 0)
-    ours.mark:SetColorTexture(unpack(Skin.colors.gold))
-    ours.aggro:SetColorTexture(0.85, 0.12, 0.10, 1)
 
     self:UpdateHealth(ours)
     self:UpdateTarget(ours)

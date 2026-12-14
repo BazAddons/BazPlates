@@ -10,7 +10,8 @@
 local host = BazPlates
 local Skin = host.Skin
 
--- A thin plate border: the BazSkin bands with small corner cuts.
+-- A thin plate border: the BazSkin bands with small corner cuts. Plates.lua
+-- matches its target and aggro rings to this.
 local CHAMFER = 2
 
 function host.CreateBar(parent)
