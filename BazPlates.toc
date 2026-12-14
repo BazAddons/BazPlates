@@ -1,0 +1,28 @@
+## Interface: 16001, 120105
+## Title: BazPlates
+## Notes: Nameplates with a slim copper border, a cast bar that says whether you can interrupt, and a say over every kind of unit.
+## Author: Baz4k
+## Version: 001
+## X-License: GPL-2.0-or-later
+## X-Copyright: Copyright (C) 2026 Baz Studios LLC
+## X-Website: https://github.com/BazAddons/BazPlates
+## Category: Combat
+## SavedVariables: BazPlatesDB
+## OptionalDeps: LibSharedMedia-3.0
+## IconTexture: Interface\Icons\Ability_Hunter_SniperShot
+
+Libs/BazSettings.lua
+Libs/BazLauncher.lua
+Libs/BazShared.lua
+Libs/BazSkin.lua
+Libs/BazHost.lua
+Core.lua
+Units.lua
+Bar.lua
+Interrupt.lua
+Kinds.lua
+Settings.lua
+Plates.lua
+CastBar.lua
+Options.lua
+Launcher.lua

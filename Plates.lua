@@ -1,0 +1,417 @@
+-- SPDX-License-Identifier: GPL-2.0-or-later
+---------------------------------------------------------------------------
+-- BazPlates: the plates
+--
+-- The game makes the plates and moves them: it hands one to a unit as it
+-- comes into view, takes it back when it goes, and places every one in
+-- the world each frame. BazPlates changes only how a plate looks. The
+-- game's own art is hidden and ours hangs on the same frame, so it moves,
+-- fades, stacks and clicks with it.
+--
+-- Two rules:
+--
+-- Never keep a plate by its unit token. "nameplate3" is a slot, handed to
+-- somebody else the moment the first unit goes. Ours are kept against the
+-- game's plate, and the token is read fresh each time.
+--
+-- Never destroy one. The game reuses plates constantly, so ours are reused
+-- too: hidden, pooled, and handed out again with a new unit.
+---------------------------------------------------------------------------
+local host = BazPlates
+local Units = host.Units
+local Skin = host.Skin
+
+local Plates = {}
+host.Plates = Plates
+
+-- [the game's plate] = ours, for every plate on screen.
+local active = {}
+local pool = {}
+-- [unit token] = ours. Unit events also fire for tokens such as
+-- "targettarget", which the game's plate lookup refuses; asking our own
+-- map lets anything we were never given simply miss.
+local byUnit = {}
+
+-- Room above the bar for the name.
+local NAME_ROOM = 14
+
+local function Setting(key) return host:Get(key) end
+
+local function Font(text)
+    return host:FontPath(Setting("fontFace"), text) or STANDARD_TEXT_FONT
+end
+
+local function SetFont(fontString, text, size)
+    local ok = pcall(fontString.SetFont, fontString, Font(text), size, "OUTLINE")
+    if not ok then fontString:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE") end
+end
+
+---------------------------------------------------------------------------
+-- The game's plate: hidden, not faded. This client refuses an addon
+-- setting the alpha of a frame it does not own, and the plate is not a
+-- protected frame, so hiding it works even in combat.
+---------------------------------------------------------------------------
+
+local suppressed = setmetatable({}, { __mode = "k" })
+
+local function SuppressStock(nameplate)
+    local frame = nameplate and nameplate.UnitFrame
+    if not frame then return end
+    suppressed[frame] = true
+    Units.Suppress(frame, function() return suppressed[frame] == true end)
+end
+
+local function RestoreStock(nameplate)
+    local frame = nameplate and nameplate.UnitFrame
+    if not frame then return end
+    suppressed[frame] = nil
+    Units.Suppress(frame, function() return false end)
+end
+
+---------------------------------------------------------------------------
+-- What a plate says
+---------------------------------------------------------------------------
+
+local function PlateGuild(unit)
+    if Setting("showGuild") ~= true or not (unit and GetGuildInfo) then return nil end
+    local ok, guild = pcall(GetGuildInfo, unit)
+    if not (ok and guild and guild ~= "") then return nil end
+    return "<" .. guild .. ">"
+end
+
+-- Threat goes from one game function to the next without being read: the
+-- status can be a secret value, which may be passed along but not compared.
+local function ThreatColor(unit)
+    if Setting("threatColor") ~= true or not (unit and UnitThreatSituation and GetThreatStatusColor) then return nil end
+    if UnitReaction and (UnitReaction("player", unit) or 0) > 4 then return nil end
+    local ok, status = pcall(UnitThreatSituation, "player", unit)
+    if not ok or status == nil then return nil end
+    local fine, r, g, b = pcall(GetThreatStatusColor, status)
+    if not fine or r == nil then return nil end
+    return { r, g, b, 1 }
+end
+
+-- Whether this hostile unit is attacking you: true, false, or nil when the
+-- game will not say (a secret value), which shows no mark.
+local function HasAggro(unit)
+    if Setting("aggroMark") == false or not (unit and UnitDetailedThreatSituation) then return nil end
+    if UnitReaction and (UnitReaction("player", unit) or 0) > 4 then return nil end
+    local ok, tanking = pcall(function() return UnitDetailedThreatSituation("player", unit) and true or false end)
+    if not ok then return nil end
+    return tanking
+end
+
+---------------------------------------------------------------------------
+-- One of ours
+---------------------------------------------------------------------------
+
+local function Build()
+    local plate = CreateFrame("Frame", nil, UIParent)
+    plate:SetFrameStrata("BACKGROUND")
+
+    plate.health = host.CreateBar(plate)
+    plate.health:SetPoint("BOTTOMLEFT")
+    plate.health:SetPoint("BOTTOMRIGHT")
+
+    plate.name = plate:CreateFontString(nil, "OVERLAY")
+    plate.name:SetJustifyH("CENTER")
+    plate.name:SetWordWrap(false)
+
+    -- Above the name: the guild is the least urgent line, so it sits
+    -- furthest from the bar.
+    plate.guild = plate:CreateFontString(nil, "OVERLAY")
+    plate.guild:SetPoint("BOTTOM", plate.name, "TOP", 0, 1)
+    plate.guild:SetJustifyH("CENTER")
+    plate.guild:SetWordWrap(false)
+    plate.guild:Hide()
+
+    plate.level = plate.health.fill:CreateFontString(nil, "OVERLAY")
+
+    if host.CastBar then host.CastBar.Build(plate) end
+
+    -- Gold around your target; red, further out, around what is attacking
+    -- you. Both can be true at once, so neither replaces the other.
+    plate.mark = plate:CreateTexture(nil, "BACKGROUND")
+    plate.mark:SetPoint("TOPLEFT", plate.health, -2, 2)
+    plate.mark:SetPoint("BOTTOMRIGHT", plate.health, 2, -2)
+    plate.mark:Hide()
+    plate.aggro = plate:CreateTexture(nil, "BACKGROUND", nil, -1)
+    plate.aggro:SetPoint("TOPLEFT", plate.health, -4, 4)
+    plate.aggro:SetPoint("BOTTOMRIGHT", plate.health, 4, -4)
+    plate.aggro:Hide()
+
+    return plate
+end
+
+local function Acquire(nameplate)
+    local ours = table.remove(pool) or Build()
+    ours:SetParent(nameplate)
+    ours:ClearAllPoints()
+    ours:SetPoint("CENTER", nameplate, "CENTER", 0, 0)
+    ours:Show()
+    return ours
+end
+
+local function Release(ours)
+    ours:Hide()
+    ours:SetParent(UIParent)
+    ours.unit = nil
+    pool[#pool + 1] = ours
+end
+
+-- Everything a plate may show, answered once for the unit standing there.
+local function Wants(unit)
+    return {
+        bar = host:UnitWants(unit, "showBar"),
+        name = host:UnitWants(unit, "showName"),
+        level = host:UnitWants(unit, "showLevel"),
+        rank = host:UnitWants(unit, "showRank"),
+        classColor = host:UnitWants(unit, "classColor"),
+    }
+end
+
+function Plates:UpdateHealth(ours)
+    local unit = ours and ours.unit
+    if not (unit and UnitExists(unit)) then return end
+    local wants = Wants(unit)
+    ours.health:SetShown(wants.bar)
+    if not wants.bar then ours.aggro:Hide() return end
+
+    -- Value and maximum straight to the bar: health can be secret.
+    ours.health:SetValue(UnitHealth(unit), UnitHealthMax(unit))
+    ours.aggro:SetShown(HasAggro(unit) == true)
+    ours.health:SetFillColor(ThreatColor(unit) or Units.Color(unit, { classColor = wants.classColor, reaction = true }))
+end
+
+function Plates:UpdateName(ours)
+    local unit = ours and ours.unit
+    if not (unit and UnitExists(unit)) then return end
+    local wants = Wants(unit)
+    local size = tonumber(Setting("nameSize")) or 9
+
+    local name = Units.DisplayName(unit, Setting("showSurname") ~= false)
+    ours.name:SetShown(wants.name)
+    SetFont(ours.name, name, size)
+    ours.name:SetText(name)
+    ours.name:SetTextColor(unpack(Units.Color(unit, { classColor = wants.classColor, reaction = true })))
+
+    local text = Units.LevelText(unit, { level = wants.level, rank = wants.rank })
+    ours.level:SetShown(text and true or false)
+    if text then
+        SetFont(ours.level, text, math.max(7, size - 1))
+        ours.level:SetText(text)
+        ours.level:SetTextColor(unpack(Skin.colors.text))
+    end
+
+    local guild = wants.name and PlateGuild(unit) or nil
+    ours.guild:SetShown(guild ~= nil)
+    if guild then
+        SetFont(ours.guild, guild, math.max(6, size - 2))
+        ours.guild:SetText(guild)
+        ours.guild:SetTextColor(unpack(Skin.colors.textMuted))
+    end
+end
+
+function Plates:UpdateTarget(ours)
+    local unit = ours and ours.unit
+    local isTarget = unit and Units.IsUnit(unit, "target") or false
+    ours.mark:SetShown((Setting("targetMark") ~= false and isTarget and host:UnitWants(unit, "showBar")) and true or false)
+
+    -- With no target, nothing fades: there is nothing to stand out.
+    local fade = tonumber(Setting("nonTargetAlpha")) or 100
+    local grow = tonumber(Setting("targetScale")) or 100
+    local anyTarget = UnitExists("target") and true or false
+    ours:SetAlpha((isTarget or not anyTarget) and 1 or (fade / 100))
+    ours:SetScale((isTarget and grow or 100) / 100)
+end
+
+-- Whose plate shows: ours, the game's, or neither.
+function Plates:Decide(ours)
+    local unit = ours and ours.unit
+    local nameplate = ours and ours:GetParent()
+    if not (unit and nameplate) then return end
+
+    if not Setting("enabled") then
+        RestoreStock(nameplate)
+        ours:Hide()
+        return
+    end
+    -- A kind switched off gets nothing at all.
+    if not host:UnitWants(unit, "showPlate") then
+        SuppressStock(nameplate)
+        ours:Hide()
+        return
+    end
+    -- Out of combat, hidden if asked, except your own target.
+    if Setting("combatOnly") == true and not InCombatLockdown() and not Units.IsUnit(unit, "target") then
+        SuppressStock(nameplate)
+        ours:Hide()
+        return
+    end
+    local friendly = UnitReaction and (UnitReaction("player", unit) or 0) > 4
+    if friendly and Setting("showFriendly") == false then
+        RestoreStock(nameplate)
+        ours:Hide()
+        return
+    end
+    SuppressStock(nameplate)
+    ours:Show()
+end
+
+-- Size and every reading, for one plate.
+function Plates:Apply(ours)
+    self:Decide(ours)
+    if not ours:IsShown() then return end
+
+    local width = tonumber(Setting("width")) or 110
+    local height = tonumber(Setting("height")) or 10
+    local hasBar = host:UnitWants(ours.unit, "showBar")
+
+    self:UpdateName(ours)
+    local nameRoom = NAME_ROOM + (ours.guild:IsShown() and (tonumber(Setting("nameSize")) or 9) or 0)
+    local chrome = ours.health:GetInset() * 2
+
+    if host.CastBar then
+        host.CastBar.Layout(ours)
+        host.CastBar.Update(ours)
+    end
+
+    -- A kind without a bar is a name and nothing else, and the plate
+    -- shrinks to fit it.
+    ours.name:ClearAllPoints()
+    ours.level:ClearAllPoints()
+    if hasBar then
+        ours:SetSize(width + chrome, height + chrome + nameRoom)
+        ours.health:SetBarSize(width, height)
+        ours.name:SetPoint("BOTTOM", ours.health, "TOP", 0, 2)
+        ours.level:SetPoint("RIGHT", ours.health.fill, "RIGHT", -3, 0)
+    else
+        ours:SetSize(width + chrome, nameRoom)
+        ours.name:SetPoint("CENTER", 0, ours.guild:IsShown() and -4 or 0)
+        ours.level:SetPoint("LEFT", ours.name, "RIGHT", 3, 0)
+    end
+
+    ours:ClearAllPoints()
+    ours:SetPoint("CENTER", ours:GetParent(), "CENTER", 0, tonumber(Setting("offsetY")) or 0)
+    ours.mark:SetColorTexture(unpack(Skin.colors.gold))
+    ours.aggro:SetColorTexture(0.85, 0.12, 0.10, 1)
+
+    self:UpdateHealth(ours)
+    self:UpdateTarget(ours)
+end
+
+function Plates:ApplyAll()
+    for _, ours in pairs(active) do self:Apply(ours) end
+end
+
+function Plates:Active() return active end
+
+function Plates:Find(unit) return unit and byUnit[unit] or nil end
+
+---------------------------------------------------------------------------
+-- Coming and going
+---------------------------------------------------------------------------
+
+function Plates:Added(unit)
+    local nameplate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(unit)
+    if not nameplate then return end
+    local ours = active[nameplate] or Acquire(nameplate)
+    active[nameplate] = ours
+    if ours.unit and ours.unit ~= unit and byUnit[ours.unit] == ours then byUnit[ours.unit] = nil end
+    ours.unit = unit
+    byUnit[unit] = ours
+    self:Apply(ours)
+end
+
+function Plates:Removed(unit)
+    local ours = byUnit[unit]
+    if not ours then return end
+    byUnit[unit] = nil
+    for nameplate, plate in pairs(active) do
+        if plate == ours then active[nameplate] = nil end
+    end
+    Release(ours)
+end
+
+local events = CreateFrame("Frame")
+local handlers = {}
+local function On(list, fn)
+    for _, event in ipairs(type(list) == "table" and list or { list }) do
+        handlers[event] = fn
+        pcall(events.RegisterEvent, events, event)
+    end
+end
+events:SetScript("OnEvent", function(_, event, ...)
+    local fn = handlers[event]
+    if fn then fn(event, ...) end
+end)
+
+-- For one unit's plate, when there is one.
+local function ForUnit(fn)
+    return function(_, unit)
+        local ours = Plates:Find(unit)
+        if ours and ours:IsShown() then fn(ours) end
+    end
+end
+
+function Plates:Initialize()
+    On("NAME_PLATE_UNIT_ADDED", function(_, unit) self:Added(unit) end)
+    On("NAME_PLATE_UNIT_REMOVED", function(_, unit) self:Removed(unit) end)
+
+    On({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
+         "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_UPDATE",
+         "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" }, ForUnit(function(ours)
+        if host.CastBar then host.CastBar.Update(ours) host.CastBar.Driving() end
+    end))
+    -- Your interrupt coming off cooldown recolors every cast on screen.
+    On("SPELL_UPDATE_COOLDOWN", function()
+        if not host.CastBar then return end
+        for _, ours in pairs(active) do
+            if ours.cast and ours.cast:IsShown() then host.CastBar.Update(ours) end
+        end
+    end)
+
+    On({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_THREAT_SITUATION_UPDATE" }, ForUnit(function(ours) self:UpdateHealth(ours) end))
+    On("UNIT_THREAT_LIST_UPDATE", function(_, unit)
+        local ours = self:Find(unit)
+        if ours then
+            self:UpdateHealth(ours)
+        elseif Setting("threatColor") == true then
+            for _, plate in pairs(active) do self:UpdateHealth(plate) end
+        end
+    end)
+    On("UNIT_NAME_UPDATE", ForUnit(function(ours) self:UpdateName(ours) end))
+    -- Either can move a unit to another kind, which may mean no plate.
+    On({ "UNIT_FACTION", "UNIT_FLAGS" }, function(_, unit)
+        local ours = self:Find(unit)
+        if ours then self:Apply(ours) end
+    end)
+
+    On("PLAYER_TARGET_CHANGED", function()
+        for _, ours in pairs(active) do
+            self:Decide(ours)
+            if ours:IsShown() then self:UpdateTarget(ours) end
+        end
+    end)
+    On({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }, function()
+        for _, ours in pairs(active) do
+            if Setting("combatOnly") == true then self:Apply(ours) else self:UpdateHealth(ours) end
+        end
+    end)
+end
+
+host:OnInitialize(function()
+    Plates:Initialize()
+    -- Plates already out when the addon loaded (a /reload).
+    if C_NamePlate and C_NamePlate.GetNamePlates then
+        for _, nameplate in ipairs(C_NamePlate.GetNamePlates() or {}) do
+            local unit = nameplate.namePlateUnitToken or (nameplate.UnitFrame and nameplate.UnitFrame.unit)
+            if unit then Plates:Added(unit) end
+        end
+    end
+end)
+
+host:OnSettingChanged(function(key)
+    if key == "interruptSpell" or key == "*" then host.Interrupt.SetOverride(Setting("interruptSpell")) end
+    Plates:ApplyAll()
+end)
