@@ -194,6 +194,7 @@ function Object:Show()
 end
 function Object:SetParent(parent) self.parent = parent end
 function Object:IsProtected() return false end
+function Object:SetSmoothScaling(on) self.smooth = on end
 function Object:SetTextColor(r, g, b) self.color = { r, g, b } end
 function Object:SetFormattedText(fmt, ...) self.text = fmt:format(...) end
 function Object:SetStatusBarColor(r, g, b) self.barColor = { r, g, b } end

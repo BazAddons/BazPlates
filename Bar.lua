@@ -29,6 +29,9 @@ function host.CreateBar(parent)
     bar.fill = fill
 
     bar.text = fill:CreateFontString(nil, "OVERLAY")
+    -- Smooth scaled, like the game's plate text, so it stays sharp as the
+    -- game rescales plates with distance.
+    if bar.text.SetSmoothScaling then bar.text:SetSmoothScaling(true) end
     bar.text:SetPoint("LEFT", 2, 0)
     bar.text:SetPoint("RIGHT", -2, 0)
     bar.text:SetWordWrap(false)

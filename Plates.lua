@@ -121,6 +121,15 @@ local function Ring(plate, out, color)
     return holder
 end
 
+-- The game rescales every plate with distance. Text that is not smooth
+-- scaled is drawn at the nearest whole font size and stretched to fit,
+-- which blurs it; the game's own plate text turns this on for that reason.
+local function Text(parent)
+    local text = parent:CreateFontString(nil, "OVERLAY")
+    if text.SetSmoothScaling then text:SetSmoothScaling(true) end
+    return text
+end
+
 local function Build()
     local plate = CreateFrame("Frame", nil, UIParent)
     plate:SetFrameStrata("BACKGROUND")
@@ -129,19 +138,19 @@ local function Build()
     plate.health:SetPoint("BOTTOMLEFT")
     plate.health:SetPoint("BOTTOMRIGHT")
 
-    plate.name = plate:CreateFontString(nil, "OVERLAY")
+    plate.name = Text(plate)
     plate.name:SetJustifyH("CENTER")
     plate.name:SetWordWrap(false)
 
     -- Above the name: the guild is the least urgent line, so it sits
     -- furthest from the bar.
-    plate.guild = plate:CreateFontString(nil, "OVERLAY")
+    plate.guild = Text(plate)
     plate.guild:SetPoint("BOTTOM", plate.name, "TOP", 0, 1)
     plate.guild:SetJustifyH("CENTER")
     plate.guild:SetWordWrap(false)
     plate.guild:Hide()
 
-    plate.level = plate.health.fill:CreateFontString(nil, "OVERLAY")
+    plate.level = Text(plate.health.fill)
 
     if host.CastBar then host.CastBar.Build(plate) end
 

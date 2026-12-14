@@ -24,6 +24,7 @@ check(ours and ours:IsShown() and ours:GetParent() == stock, "plate on the game'
 check(not stock.UnitFrame:IsShown(), "game's plate hidden")
 stock.UnitFrame:Show()
 check(not stock.UnitFrame:IsShown(), "game's plate stays hidden when the game shows it")
+check(ours.name.smooth and ours.level.smooth and ours.cast.text.smooth, "plate text smooth scaled")
 check(ours.name.text == "Defias Thug" and ours.level.text == "18+", "name and elite level")
 check(ours.health.fill.value == 40 and ours.health.fill.max == 80, "health passed to the bar")
 check(ours.health.fill.barColor[1] > 0.7, "hostile is red")
