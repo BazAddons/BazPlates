@@ -6,6 +6,7 @@
 ## X-License: GPL-2.0-or-later
 ## X-Copyright: Copyright (C) 2026 Baz Studios LLC
 ## X-Website: https://github.com/BazAddons/BazPlates
+## X-Curse-Project-ID: 1876030
 ## Category: Combat
 ## SavedVariables: BazPlatesDB
 ## OptionalDeps: LibSharedMedia-3.0
