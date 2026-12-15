@@ -36,6 +36,9 @@ local byUnit = {}
 local NAME_ROOM = 14
 
 local function Setting(key) return host:Get(key) end
+-- How far "Room for quest marks" lifts a plate: about the height of the
+-- game's ! and ? at normal camera distance.
+local QUEST_MARK_ROOM = 26
 
 local function Font(text)
     return host:FontPath(Setting("fontFace"), text) or STANDARD_TEXT_FONT
@@ -328,7 +331,9 @@ function Plates:Apply(ours)
     end
 
     ours:ClearAllPoints()
-    ours:SetPoint("CENTER", ours:GetParent(), "CENTER", 0, tonumber(Setting("offsetY")) or 0)
+    -- Clear of the ! or ? the game draws over a quest giver's head.
+    local lift = host:UnitWants(ours.unit, "questRoom") and QUEST_MARK_ROOM or 0
+    ours:SetPoint("CENTER", ours:GetParent(), "CENTER", 0, (tonumber(Setting("offsetY")) or 0) + lift)
 
     self:UpdateHealth(ours)
     self:UpdateTarget(ours)

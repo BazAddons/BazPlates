@@ -157,10 +157,12 @@ local KIND_ROWS = {
     { key = "showLevel", label = "Level" },
     { key = "showRank", label = "Rare and elite mark" },
     { key = "classColor", label = "Class color" },
+    { key = "questRoom", label = "Room for quest marks",
+      desc = "Lifts the plate so a quest giver's ! or ? shows below it instead of behind it. The game has no way to tell an addon who offers a quest, so it lifts every plate of this kind." },
 }
 
 host.KINDS_INTRO = "Every plate is sorted into one of these kinds, and each kind can answer for itself. The first that matches wins, so a mob somebody else has tagged is tapped rather than hostile.|n|n"
-        .. "A switch you have not touched follows the General page. Class color is grayed out where the unit has no class, and the rare and elite mark where it has no rank."
+        .. "A switch you have not touched follows the General page. Class color is grayed out where the unit has no class, the rare and elite mark where it has no rank, and room for quest marks on units that never give quests."
 local kinds = { sections = {}, entries = {} }
 for index, kind in ipairs(host.KINDS) do
     kinds.sections[kind.id] = { label = kind.label, order = index }

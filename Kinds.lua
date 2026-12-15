@@ -71,10 +71,14 @@ end
 -- settings page grays those out where they cannot apply.
 local PLAYER_ONLY = { friendlyPlayer = true, hostilePlayer = true }
 local NPC_ONLY = { friendlyNpc = true, neutralNpc = true, hostileNpc = true, tapped = true }
+-- Quest givers are friendly or neutral; the game draws their ! or ? just
+-- above the head, where the plate sits.
+local QUEST_GIVERS = { friendlyNpc = true, neutralNpc = true }
 
 function host:KindAppliesTo(kindId, key)
     if key == "classColor" then return PLAYER_ONLY[kindId] and true or false end
     if key == "showRank" then return NPC_ONLY[kindId] and true or false end
+    if key == "questRoom" then return QUEST_GIVERS[kindId] and true or false end
     return true
 end
 

@@ -118,6 +118,19 @@ TestNamePlate("nameplate3")
 TestFire("NAME_PLATE_UNIT_ADDED", "nameplate3")
 check(host.Plates:Find("nameplate3") == ours and ours.name.text == "Kobold", "pooled plate reused")
 check(ours.health.fill.barColor[1] > 0.8 and ours.health.fill.barColor[2] > 0.6, "neutral is amber")
+-- Neutral and friendly NPCs may give quests, so their plates sit higher
+-- than a hostile mob's, clear of the ! or ? over the head; the switch
+-- turns that off.
+do
+    local _, _, _, _, lifted = ours:GetPoint(1)
+    check(lifted and lifted > 0, "quest givers get room for their mark")
+    host:SetKindValue("neutralNpc", "questRoom", false)
+    host.Plates:Apply(ours)
+    local _, _, _, _, flat = ours:GetPoint(1)
+    check(flat == 0, "room for quest marks can be turned off")
+    host:SetKindValue("neutralNpc", "questRoom", true)
+    check(not host:KindAppliesTo("hostileNpc", "questRoom"), "hostile mobs never get room for a quest mark")
+end
 
 -- Friendly pets are the game's own setting.
 local pets = host._optionsTables["BazPlates-General"].func().args.nameplateShowFriendlyPets
