@@ -8,6 +8,8 @@ TestFire("PLAYER_LOGIN")
 local host = BazPlates
 check(host:IsReady(), "initialized")
 check(SlashCmdList.BAZPLATES, "slash command registered")
+check(host._userGuides and host._userGuides.BazPlates and #host._userGuides.BazPlates.pages >= 5, "user manual written")
+check(#host:UserGuideProblems(host.name) == 0, "every setting the manual names exists")
 
 -- Both settings pages build.
 local general = host._optionsTables["BazPlates-General"].func()
@@ -123,8 +125,34 @@ check(pets and pets.get() == false, "pets setting reads the game's")
 pets.set(nil, true)
 check(TestCVars.nameplateShowFriendlyPets == "1", "pets setting writes the game's")
 
+-- A corpse or a world object gets no plate: the game makes one only so it
+-- can be looted or used (BazLoot's sparkles ask for these).
+function UnitIsDead(u) return TestUnits[u] and TestUnits[u].dead or false end
+function UnitIsGameObject(u) return TestUnits[u] and TestUnits[u].object or false end
+TestUnits.nameplate4 = { name = "Goretusk", reaction = 2, level = 15, health = 0, max = 80, dead = true }
+local corpse = TestNamePlate("nameplate4")
+TestFire("NAME_PLATE_UNIT_ADDED", "nameplate4")
+local corpsePlate = host.Plates:Find("nameplate4")
+check(not (corpsePlate and corpsePlate:IsShown()), "no plate on a corpse")
+check(not corpse.UnitFrame:IsShown(), "no game plate on a corpse either")
+TestUnits.nameplate5 = { name = "Peacebloom", object = true, level = 1, health = 1, max = 1 }
+TestNamePlate("nameplate5")
+TestFire("NAME_PLATE_UNIT_ADDED", "nameplate5")
+local herb = host.Plates:Find("nameplate5")
+check(not (herb and herb:IsShown()), "no plate on a herb")
+TestUnits.nameplate6 = { name = "Goretusk", reaction = 2, level = 15, health = 30, max = 80 }
+TestNamePlate("nameplate6")
+TestFire("NAME_PLATE_UNIT_ADDED", "nameplate6")
+local dying = host.Plates:Find("nameplate6")
+check(dying and dying:IsShown(), "live boar has a plate")
+TestUnits.nameplate6.dead, TestUnits.nameplate6.health = true, 0
+TestFire("UNIT_HEALTH", "nameplate6")
+check(not dying:IsShown(), "plate goes when the boar dies")
+UnitIsDead, UnitIsGameObject = nil, nil
+
 -- Launcher.
 host.launcher:SetMode("minimap")
 check(_G.BazPlatesMinimapButton and _G.BazPlatesMinimapButton:IsShown(), "minimap button")
 
+check(BazPlates.Skin and BazPlates.Skin.Theme and BazPlates.Skin.Theme.AutoFadeScrollBar, "settings pages keep their skin")
 print("smoke test passed")

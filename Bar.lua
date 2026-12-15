@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: MIT
 ---------------------------------------------------------------------------
 -- BazPlates: a bar in the BazSkin look
 --
@@ -8,7 +8,7 @@
 -- shown without this code ever reading them.
 ---------------------------------------------------------------------------
 local host = BazPlates
-local Skin = host.Skin
+local Skin = host.BazSkin
 
 -- A thin plate border: the BazSkin bands with small corner cuts. Plates.lua
 -- matches its target and aggro rings to this.

@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: MIT
 ---------------------------------------------------------------------------
 -- BazPlates: host
 --
@@ -12,4 +12,4 @@ BazPlates = private.BazHost:Create({
     db = "BazPlatesDB",
     slash = { "/bazplates", "/bplates" },
 })
-BazPlates.Skin = private.BazSkin
+BazPlates.BazSkin = private.BazSkin

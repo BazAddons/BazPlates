@@ -11,4 +11,4 @@ Open the settings with `/bazplates`, the minimap button or the addon compartment
 
 Shared code comes from [BazLib](https://github.com/BazAddons/BazLib), copied in. Nothing else to download.
 
-Licensed under GPL-2.0-or-later.
+Licensed under the MIT License.

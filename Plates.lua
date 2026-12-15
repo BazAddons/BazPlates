@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: MIT
 ---------------------------------------------------------------------------
 -- BazPlates: the plates
 --
@@ -19,7 +19,7 @@
 ---------------------------------------------------------------------------
 local host = BazPlates
 local Units = host.Units
-local Skin = host.Skin
+local Skin = host.BazSkin
 
 local Plates = {}
 host.Plates = Plates
@@ -247,6 +247,20 @@ function Plates:UpdateTarget(ours)
     ours:SetScale((isTarget and grow or 100) / 100)
 end
 
+-- A plate the game makes only so you can interact with something: a
+-- corpse to loot or skin, or a herb, vein or chest (another addon, or the
+-- game's soft targeting, can ask for these). It isn't a creature to fight,
+-- so it gets no health bar.
+local function InteractOnly(unit)
+    local function Is(fn)
+        if not fn then return false end
+        local ok, value = pcall(fn, unit)
+        return ok and not (issecretvalue and issecretvalue(value)) and value == true
+    end
+    if Is(UnitIsGameObject) then return true end
+    return Is(UnitIsDead) and not Is(UnitIsPlayer)
+end
+
 -- Whose plate shows: ours, the game's, or neither.
 function Plates:Decide(ours)
     local unit = ours and ours.unit
@@ -258,8 +272,8 @@ function Plates:Decide(ours)
         ours:Hide()
         return
     end
-    -- A kind switched off gets nothing at all.
-    if not host:UnitWants(unit, "showPlate") then
+    -- A kind switched off, or a corpse or object, gets nothing at all.
+    if InteractOnly(unit) or not host:UnitWants(unit, "showPlate") then
         SuppressStock(nameplate)
         ours:Hide()
         return
@@ -391,7 +405,12 @@ function Plates:Initialize()
         end
     end)
 
-    On({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_THREAT_SITUATION_UPDATE" }, ForUnit(function(ours) self:UpdateHealth(ours) end))
+    -- A creature that dies while its plate is up (the game may keep the
+    -- plate for looting) loses it.
+    On({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_FLAGS" }, ForUnit(function(ours)
+        if InteractOnly(ours.unit) then self:Decide(ours) return end
+        self:UpdateHealth(ours)
+    end))
     On("UNIT_THREAT_LIST_UPDATE", function(_, unit)
         local ours = self:Find(unit)
         if ours then
