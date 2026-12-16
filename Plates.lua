@@ -133,9 +133,31 @@ local function Text(parent)
     return text
 end
 
-local function Build()
-    local plate = CreateFrame("Frame", nil, UIParent)
-    plate:SetFrameStrata("BACKGROUND")
+-- The arrow over your target: the gold one from BazPlates' icon.
+local ARROW_FILE = "Interface\\AddOns\\BazPlates\\Media\\TargetArrow"
+local ARROW_GAP = 2
+local ARROW_BOB = 3
+
+local function Arrow(plate)
+    local arrow = plate:CreateTexture(nil, "OVERLAY")
+    arrow:SetTexture(ARROW_FILE)
+    arrow:Hide()
+    -- A slow bob, enough to catch the eye and no more.
+    local bob = arrow:CreateAnimationGroup()
+    bob:SetLooping("BOUNCE")
+    local move = bob:CreateAnimation("Translation")
+    move:SetOffset(0, -ARROW_BOB)
+    move:SetDuration(0.6)
+    move:SetSmoothing("IN_OUT")
+    arrow.bob = bob
+    return arrow
+end
+
+-- One plate, for the game's plate to carry or, given a parent, for the
+-- settings preview to show.
+local function Build(parent)
+    local plate = CreateFrame("Frame", nil, parent or UIParent)
+    if not parent then plate:SetFrameStrata("BACKGROUND") end
 
     plate.health = host.CreateBar(plate)
     plate.health:SetPoint("BOTTOMLEFT")
@@ -164,9 +186,11 @@ local function Build()
     plate.mark = Ring(plate, 2, Skin.colors.gold)
     plate.aggro = Ring(plate, 4, { 0.85, 0.12, 0.10, 1 })
     plate.health:SetFrameLevel(plate:GetFrameLevel() + 2)
+    plate.arrow = Arrow(plate)
 
     return plate
 end
+Plates.Build = Build
 
 local function Acquire(nameplate)
     local ours = table.remove(pool) or Build()
@@ -184,15 +208,21 @@ local function Release(ours)
     pool[#pool + 1] = ours
 end
 
--- Everything a plate may show, answered once for the unit standing there.
-local function Wants(unit)
+-- Everything a plate may show, answered once for a kind of unit.
+function Plates.WantsFor(kindId)
     return {
-        bar = host:UnitWants(unit, "showBar"),
-        name = host:UnitWants(unit, "showName"),
-        level = host:UnitWants(unit, "showLevel"),
-        rank = host:UnitWants(unit, "showRank"),
-        classColor = host:UnitWants(unit, "classColor"),
+        plate = host:KindWants(kindId, "showPlate"),
+        bar = host:KindWants(kindId, "showBar"),
+        name = host:KindWants(kindId, "showName"),
+        level = host:KindWants(kindId, "showLevel"),
+        rank = host:KindWants(kindId, "showRank"),
+        classColor = host:KindWants(kindId, "classColor"),
     }
+end
+
+-- The same, for the unit standing there.
+local function Wants(unit)
+    return Plates.WantsFor(host:KindFor(unit).id)
 end
 
 function Plates:UpdateHealth(ours)
@@ -212,23 +242,29 @@ function Plates:UpdateName(ours)
     local unit = ours and ours.unit
     if not (unit and UnitExists(unit)) then return end
     local wants = Wants(unit)
+    local name = Units.DisplayName(unit, Setting("showSurname") ~= false)
+    local color = Units.Color(unit, { classColor = wants.classColor, reaction = true })
+    local level = Units.LevelText(unit, { level = wants.level, rank = wants.rank })
+    Plates.PaintName(ours, wants, name, color, level, wants.name and PlateGuild(unit) or nil)
+end
+
+-- The name, level and guild lines, from what was read: by UpdateName for
+-- a unit, or made up by the settings preview.
+function Plates.PaintName(ours, wants, name, color, level, guild)
     local size = tonumber(Setting("nameSize")) or 9
 
-    local name = Units.DisplayName(unit, Setting("showSurname") ~= false)
     ours.name:SetShown(wants.name)
     SetFont(ours.name, name, size)
     ours.name:SetText(name)
-    ours.name:SetTextColor(unpack(Units.Color(unit, { classColor = wants.classColor, reaction = true })))
+    ours.name:SetTextColor(unpack(color))
 
-    local text = Units.LevelText(unit, { level = wants.level, rank = wants.rank })
-    ours.level:SetShown(text and true or false)
-    if text then
-        SetFont(ours.level, text, math.max(7, size - 1))
-        ours.level:SetText(text)
+    ours.level:SetShown(level and true or false)
+    if level then
+        SetFont(ours.level, level, math.max(7, size - 1))
+        ours.level:SetText(level)
         ours.level:SetTextColor(unpack(Skin.colors.text))
     end
 
-    local guild = wants.name and PlateGuild(unit) or nil
     ours.guild:SetShown(guild ~= nil)
     if guild then
         SetFont(ours.guild, guild, math.max(6, size - 2))
@@ -240,12 +276,21 @@ end
 function Plates:UpdateTarget(ours)
     local unit = ours and ours.unit
     local isTarget = unit and Units.IsUnit(unit, "target") or false
-    ours.mark:SetShown((Setting("targetMark") ~= false and isTarget and host:UnitWants(unit, "showBar")) and true or false)
+    Plates.PaintTarget(ours, isTarget, UnitExists("target") and true or false, unit and host:UnitWants(unit, "showBar"))
+end
+
+-- The border, the arrow, and how the plate stands against the rest.
+function Plates.PaintTarget(ours, isTarget, anyTarget, hasBar)
+    ours.mark:SetShown((Setting("targetMark") ~= false and isTarget and hasBar) and true or false)
+
+    local arrow = isTarget and Setting("targetArrow") == true
+    ours.arrow:SetShown(arrow)
+    if arrow and not ours.arrow.bob:IsPlaying() then ours.arrow.bob:Play()
+    elseif not arrow then ours.arrow.bob:Stop() end
 
     -- With no target, nothing fades: there is nothing to stand out.
     local fade = tonumber(Setting("nonTargetAlpha")) or 100
     local grow = tonumber(Setting("targetScale")) or 100
-    local anyTarget = UnitExists("target") and true or false
     ours:SetAlpha((isTarget or not anyTarget) and 1 or (fade / 100))
     ours:SetScale((isTarget and grow or 100) / 100)
 end
@@ -297,23 +342,14 @@ function Plates:Decide(ours)
     ours:Show()
 end
 
--- Size and every reading, for one plate.
-function Plates:Apply(ours)
-    self:Decide(ours)
-    if not ours:IsShown() then return end
-
+-- Size, and where everything sits, once the name lines are painted.
+function Plates.Layout(ours, hasBar)
     local width = tonumber(Setting("width")) or 110
     local height = tonumber(Setting("height")) or 10
-    local hasBar = host:UnitWants(ours.unit, "showBar")
-
-    self:UpdateName(ours)
     local nameRoom = NAME_ROOM + (ours.guild:IsShown() and (tonumber(Setting("nameSize")) or 9) or 0)
     local chrome = ours.health:GetInset() * 2
 
-    if host.CastBar then
-        host.CastBar.Layout(ours)
-        host.CastBar.Update(ours)
-    end
+    if host.CastBar then host.CastBar.Layout(ours) end
 
     -- A kind without a bar is a name and nothing else, and the plate
     -- shrinks to fit it.
@@ -329,6 +365,23 @@ function Plates:Apply(ours)
         ours.name:SetPoint("CENTER", 0, ours.guild:IsShown() and -4 or 0)
         ours.level:SetPoint("LEFT", ours.name, "RIGHT", 3, 0)
     end
+
+    -- The arrow sits on whatever is topmost.
+    local size = tonumber(Setting("targetArrowSize")) or 20
+    local top = (ours.guild:IsShown() and ours.guild) or (ours.name:IsShown() and ours.name) or (hasBar and ours.health) or ours
+    ours.arrow:SetSize(size, size)
+    ours.arrow:ClearAllPoints()
+    ours.arrow:SetPoint("BOTTOM", top, "TOP", 0, ARROW_GAP + ARROW_BOB)
+end
+
+-- Size and every reading, for one plate.
+function Plates:Apply(ours)
+    self:Decide(ours)
+    if not ours:IsShown() then return end
+
+    self:UpdateName(ours)
+    Plates.Layout(ours, host:UnitWants(ours.unit, "showBar"))
+    if host.CastBar then host.CastBar.Update(ours) end
 
     ours:ClearAllPoints()
     -- Clear of the ! or ? the game draws over a quest giver's head.

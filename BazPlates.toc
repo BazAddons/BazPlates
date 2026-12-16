@@ -2,7 +2,7 @@
 ## Title: BazPlates
 ## Notes: Nameplates with a slim copper border, a cast bar that says whether you can interrupt, and a say over every kind of unit.
 ## Author: Baz4k
-## Version: 004
+## Version: 005
 ## X-License: MIT
 ## X-Copyright: Copyright (C) 2026 Baz Studios LLC
 ## X-Website: https://github.com/BazAddons/BazPlates
@@ -25,6 +25,7 @@ Kinds.lua
 Settings.lua
 Plates.lua
 CastBar.lua
+Preview.lua
 Options.lua
 Launcher.lua
 UserGuide.lua

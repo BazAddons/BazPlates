@@ -98,9 +98,13 @@ function host:SetKindValue(kindId, key, value)
     self:Set("kinds", kinds)
 end
 
+-- The answer for one kind of unit.
+function host:KindWants(kindId, key)
+    if not self:KindAppliesTo(kindId, key) then return false end
+    return self:KindValue(kindId, key)
+end
+
 -- The answer for the unit standing there.
 function host:UnitWants(unit, key)
-    local kind = self:KindFor(unit)
-    if not self:KindAppliesTo(kind.id, key) then return false end
-    return self:KindValue(kind.id, key)
+    return self:KindWants(self:KindFor(unit).id, key)
 end

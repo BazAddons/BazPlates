@@ -79,8 +79,15 @@ end
 function Units.LevelText(unit, opts)
     opts = opts or {}
     local rank = (opts.rank ~= false) and Units.Rank(unit) or nil
+    return Units.FormatLevel(UnitLevel and UnitLevel(unit), rank, opts)
+end
+
+-- The same, from a level and rank already in hand (the settings preview
+-- has no unit to ask).
+function Units.FormatLevel(level, rank, opts)
+    opts = opts or {}
+    if opts.rank == false then rank = nil end
     if opts.level == false then return rank and rank.label or nil end
-    local level = UnitLevel and UnitLevel(unit)
     if not level or level == 0 then return rank and rank.label or nil end
     local text = (level < 0) and "??" or tostring(level)
     return rank and (text .. rank.suffix) or text

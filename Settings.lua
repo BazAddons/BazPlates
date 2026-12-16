@@ -10,6 +10,8 @@
 local host = BazPlates
 
 local Section, Add = host:NewSettingsSpec()
+-- How tall the plate preview at the top of each page is (Preview.lua).
+host.PREVIEW_HEIGHT = 150
 local function Off() return not host:Get("enabled") end
 local function NoCastBar() return Off() or not host:Get("castBar") end
 
@@ -18,6 +20,9 @@ local function NoCastBar() return Off() or not host:Get("castBar") end
 ---------------------------------------------------------------------------
 
 Section("general", "General", 1)
+-- Pinned, so it stays in view while the settings scroll under it.
+Add("general", "preview", nil, "preview", nil, { pinned = true, height = host.PREVIEW_HEIGHT,
+    draw = function(box, width) host.Preview.Draw(box, width) end })
 Add("general", "enabled", "Use BazPlates nameplates", "toggle", true, {
     desc = "Replaces the game's nameplates with BazPlates'. Untick to have the game's own back.",
 })
@@ -33,6 +38,10 @@ Add("general", "showFriendly", "Replace friendly plates", "toggle", true, { disa
     desc = "Friendly units get a BazPlates plate too. Untick to leave them with the game's own." })
 Add("general", "targetMark", "Mark your target", "toggle", true, { disabled = Off,
     desc = "A gold border around your target's plate." })
+Add("general", "targetArrow", "Arrow over your target", "toggle", false, { disabled = Off,
+    desc = "A gold arrow above your target's plate, pointing down at it." })
+Add("general", "targetArrowSize", "Arrow size", "slider", 20, { min = 12, max = 40, step = 2, live = true,
+    disabled = function() return Off() or not host:Get("targetArrow") end })
 Add("general", "kindsHelp", nil, "note", nil, { style = "info",
     text = "These are the answer for every kind of unit that has not been given its own. The Unit kinds page has a group per kind, so you can have a health bar on other players and only a name on city guards." })
 
@@ -164,6 +173,10 @@ local KIND_ROWS = {
 host.KINDS_INTRO = "Every plate is sorted into one of these kinds, and each kind can answer for itself. The first that matches wins, so a mob somebody else has tagged is tapped rather than hostile.|n|n"
         .. "A switch you have not touched follows the General page. Class color is grayed out where the unit has no class, the rare and elite mark where it has no rank, and room for quest marks on units that never give quests."
 local kinds = { sections = {}, entries = {} }
+-- The same preview, at the top of this page too.
+kinds.entries[1] = { key = "kindsPreview", type = "preview", pinned = true, height = host.PREVIEW_HEIGHT,
+    section = host.KINDS[1].id, order = -1,
+    draw = function(box, width) host.Preview.Draw(box, width) end }
 for index, kind in ipairs(host.KINDS) do
     kinds.sections[kind.id] = { label = kind.label, order = index }
     kinds.entries[#kinds.entries + 1] = { key = kind.id .. "Note", type = "note", style = "info",

@@ -64,6 +64,11 @@ host:Set("nonTargetAlpha", 50); host:Set("targetScale", 120)
 TestUnits.target = TestUnits.nameplate1; TestTarget = "nameplate1"
 TestFire("PLAYER_TARGET_CHANGED")
 check(ours.mark:IsShown() and ours:GetScale() == 1.2 and ours:GetAlpha() == 1, "target marked and enlarged")
+check(not ours.arrow:IsShown(), "no arrow until asked for")
+host:Set("targetArrow", true)
+check(ours.arrow:IsShown() and not friend.arrow:IsShown(), "arrow over the target only")
+host:Set("targetArrow", false)
+check(not ours.arrow:IsShown(), "arrow off again")
 check(friend:GetAlpha() == 0.5 and not friend.mark:IsShown(), "others fade")
 TestUnits.target = nil; TestTarget = nil
 TestFire("PLAYER_TARGET_CHANGED")
@@ -166,6 +171,30 @@ UnitIsDead, UnitIsGameObject = nil, nil
 -- Launcher.
 host.launcher:SetMode("minimap")
 check(_G.BazPlatesMinimapButton and _G.BazPlatesMinimapButton:IsShown(), "minimap button")
+
+-- The settings preview: three made-up plates, drawn by the plate code.
+local box = CreateFrame("Frame")
+box:SetSize(600, host.PREVIEW_HEIGHT)
+host.Preview.Draw(box, 600)
+local shown = host.Preview.plates
+check(#shown == 3 and shown[1]:IsShown() and shown[2]:IsShown() and shown[3]:IsShown(), "preview shows three plates")
+check(shown[2]:GetScale() == 1.2 and shown[1]:GetAlpha() == 0.5, "preview follows the focus settings")
+check(shown[1].cast:IsShown() and shown[1].aggro:IsShown(), "preview mob is casting and attacking you")
+for _, entry in ipairs(BazPlates.settingsSpec.entries) do
+    if entry.key == "preview" then check(entry.pinned and entry.type == "preview", "preview pinned on the page") end
+end
+host:Set("targetArrow", true)
+host.Preview.Update()
+check(shown[2].arrow:IsShown() and not shown[1].arrow:IsShown(), "preview arrow over its target")
+host:Set("showFriendly", false)
+host.Preview.Update()
+check(not shown[3]:IsShown(), "preview drops the friendly plate")
+host:Set("showFriendly", true)
+host:Set("castBar", false)
+host.Preview.Update()
+check(not shown[1].cast:IsShown(), "preview cast bar off")
+host:Set("castBar", true)
+host:Set("targetArrow", false)
 
 check(BazPlates.Skin and BazPlates.Skin.Theme and BazPlates.Skin.Theme.AutoFadeScrollBar, "settings pages keep their skin")
 print("smoke test passed")

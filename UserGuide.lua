@@ -27,6 +27,7 @@ host:RegisterUserGuide(host.name, {
                 { "{setting:classColor}", "Players take their class color. Others are red, amber or green by whether they will attack you." },
                 { "{setting:showFriendly}", "Untick to leave friendly units with the game's own plates." },
                 { "{setting:targetMark}", "A gold border around your target's plate." },
+                { "{setting:targetArrow}", "A gold arrow above your target's plate, pointing down at it. {setting:targetArrowSize} sets how big it is." },
             } },
             { type = "h3", text = "Size and text" },
             { type = "list", items = {
