@@ -63,6 +63,15 @@ function Interrupt.State()
     if not id then return "none" end
     local ok, info = pcall(function() return C_Spell and C_Spell.GetSpellCooldown and C_Spell.GetSpellCooldown(id) end)
     if not (ok and type(info) == "table") then return "ready" end
+    -- Retail hides cooldown times in combat ("secret" values); comparing
+    -- one taints the addon. Then the plain flags are used, if readable.
+    local function secret(v) return issecretvalue and issecretvalue(v) end
+    if secret(info.startTime) or secret(info.duration) then
+        local active, gcd = info.isActive, info.isOnGCD
+        if secret(active) or active == nil then return "ready" end
+        if not active or (not secret(gcd) and gcd) then return "ready" end
+        return "waiting"
+    end
     local start = tonumber(info.startTime) or 0
     local duration = tonumber(info.duration) or 0
     if start <= 0 or duration <= 0 then return "ready" end
