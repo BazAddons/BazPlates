@@ -1,6 +1,6 @@
 # BazPlates
 
-[![Forever 1.60.1](https://img.shields.io/badge/Forever-1.60.1-c69b3a)](https://www.curseforge.com/wow/addons/bazplates) [![Retail 12.1.7](https://img.shields.io/badge/Retail-12.1.7-0074e0)](https://www.curseforge.com/wow/addons/bazplates) [![Latest Release](https://img.shields.io/github/release-date/BazAddons/BazPlates?label=Latest%20Release&color=2ea44f)](https://github.com/BazAddons/BazPlates/releases/latest) [![website bazaddons.com](https://img.shields.io/badge/website-bazaddons.com-e8590c)](https://bazaddons.com)
+[![Forever 1.60.1](https://img.shields.io/badge/Forever-1.60.1-c69b3a)](https://www.curseforge.com/wow/addons/bazplates) [![Latest Release](https://img.shields.io/github/release-date/BazAddons/BazPlates?label=Latest%20Release&color=2ea44f)](https://github.com/BazAddons/BazPlates/releases/latest) [![website bazaddons.com](https://img.shields.io/badge/website-bazaddons.com-e8590c)](https://bazaddons.com)
 
 Nameplates with a slim copper border, a cast bar that says whether you can interrupt, and a say over every kind of unit.
 

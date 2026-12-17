@@ -43,7 +43,7 @@ function Interrupt.Spell()
     local _, class = UnitClass("player")
     if cachedFor == class and cached ~= nil then return cached or nil end
     cachedFor, cached = class, false
-    -- C_SpellBook on WoW Forever and retail; the global on older clients.
+    -- C_SpellBook on WoW Forever; the global on older clients.
     local IsKnown = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsSpellKnown
     for _, id in ipairs(SPELLS[class or ""] or {}) do
         local ok, known = pcall(IsKnown, id)
@@ -63,8 +63,8 @@ function Interrupt.State()
     if not id then return "none" end
     local ok, info = pcall(function() return C_Spell and C_Spell.GetSpellCooldown and C_Spell.GetSpellCooldown(id) end)
     if not (ok and type(info) == "table") then return "ready" end
-    -- Retail hides cooldown times in combat ("secret" values); comparing
-    -- one taints the addon. Then the plain flags are used, if readable.
+    -- The game can hide cooldown times in combat ("secret" values);
+    -- comparing one taints the addon. Then the plain flags are used, if readable.
     local function secret(v) return issecretvalue and issecretvalue(v) end
     if secret(info.startTime) or secret(info.duration) then
         local active, gcd = info.isActive, info.isOnGCD

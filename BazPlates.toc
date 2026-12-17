@@ -1,8 +1,8 @@
-## Interface: 16001, 120107
+## Interface: 16001
 ## Title: BazPlates
 ## Notes: Nameplates with a slim copper border, a cast bar that says whether you can interrupt, and a say over every kind of unit.
 ## Author: Baz4k
-## Version: 005
+## Version: 006
 ## X-License: MIT
 ## X-Copyright: Copyright (C) 2026 Baz Studios LLC
 ## X-Website: https://github.com/BazAddons/BazPlates

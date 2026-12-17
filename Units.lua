@@ -94,7 +94,7 @@ function Units.FormatLevel(level, rank, opts)
 end
 
 -- A unit's name. On WoW Forever a player's name has a surname, which
--- UnitName gives as its second value (where retail gives the realm); the
+-- UnitName gives as its second value; the
 -- game's NameUtil joins and splits it, so that is used rather than a
 -- pattern of ours.
 function Units.DisplayName(unit, surname)
