@@ -7,6 +7,7 @@
 ## X-Copyright: Copyright (C) 2026 Baz Studios LLC
 ## X-Website: https://github.com/BazAddons/BazPlates
 ## X-Curse-Project-ID: 1876030
+## X-Wago-ID: qGYBnlNg
 ## Category: Combat
 ## SavedVariables: BazPlatesDB, BazErrorsDB
 ## OptionalDeps: LibSharedMedia-3.0
