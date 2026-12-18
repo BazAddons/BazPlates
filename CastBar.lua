@@ -2,9 +2,8 @@
 ---------------------------------------------------------------------------
 -- BazPlates: the cast bar
 --
--- What the unit is casting and whether you can stop it: green when you can
--- interrupt it now, amber when your interrupt is on cooldown, red when
--- nobody can. See Interrupt.lua.
+-- Green and amber describe your interrupt cooldown. Red means the spell
+-- cannot be interrupted. Blue means no interrupt or unknown data.
 --
 -- None of it is read. The cast's name, times and interruptible flag can
 -- all be secret values: the times go to SetMinMaxValues with an ordinary
@@ -24,54 +23,72 @@ function CastBar.Build(plate)
     bar:SetFrameLevel((plate:GetFrameLevel() or 1) + 2)
     bar:Hide()
     plate.cast = bar
+    -- The client can hide the carrier without removing the unit token.
+    -- Its children get these scripts even if their own shown flag stays set.
+    plate:HookScript("OnHide", CastBar.Stop)
+    plate:HookScript("OnShow", function(p)
+        if p.unit then CastBar.Update(p) end
+    end)
     return bar
 end
 
-local function Fill(bar, unit)
+local function Missing(value)
+    return not (issecretvalue and issecretvalue(value)) and value == nil
+end
+
+local function Fill(bar, unit, never, other)
     local name, _, _, startMs, endMs, _, _, notInterruptible = UnitCastingInfo(unit)
-    if name == nil and UnitChannelInfo then
+    if Missing(name) and UnitChannelInfo then
         name, _, _, startMs, endMs, _, notInterruptible = UnitChannelInfo(unit)
     end
-    if name == nil then return false end
+    if Missing(name) or Missing(startMs) or Missing(endMs) then return false end
 
     bar.fill:SetMinMaxValues(startMs, endMs)
     bar.fill:SetValue(GetTime() * 1000)
     if Setting("castSpellName") ~= false then bar:SetFormattedText("%s", name) else bar:SetText("") end
-    host.Interrupt.PaintFill(bar.fill, notInterruptible)
+    host.Interrupt.PaintFill(bar.fill, notInterruptible, never, other)
     return true
 end
 
-function CastBar.Update(plate)
+-- A cast can first be seen on login, adoption, target reveal or a spell
+-- event. All four paths enroll it here and share one clock.
+local casting = {}
+local ticker = CreateFrame("Frame")
+ticker:Hide()
+ticker:SetScript("OnUpdate", function()
+    local now = GetTime() * 1000
+    for plate in pairs(casting) do plate.cast.fill:SetValue(now) end
+end)
+
+function CastBar.Stop(plate)
+    if not casting[plate] then return end
+    casting[plate] = nil
+    plate.cast:Hide()
+    plate.cast:SetText("")
+    if not next(casting) then ticker:Hide() end
+end
+
+function CastBar.Update(plate, never, other)
     local bar = plate and plate.cast
     local unit = plate and plate.unit
     if not bar then return end
-    if unit and plate:IsShown() and Setting("castBar") ~= false and host:UnitWants(unit, "showPlate") and Fill(bar, unit) then
-        bar:Show()
-    else
-        bar:Hide()
-    end
-end
-
--- One driver for every cast bar, stopping itself when nothing is casting.
-local ticker
-local function Tick()
-    local any = false
-    for _, plate in pairs(host.Plates:Active()) do
-        local bar = plate.cast
-        if bar and bar:IsShown() then
-            any = true
-            bar.fill:SetValue(GetTime() * 1000)
+    if unit and plate:IsVisible() and Setting("castBar") ~= false and Fill(bar, unit, never, other) then
+        if not casting[plate] then
+            casting[plate] = true
+            bar:Show()
+            ticker:Show()
         end
+    else
+        CastBar.Stop(plate)
     end
-    if not any then ticker:Hide() end
 end
 
-function CastBar.Driving()
-    if not ticker then
-        ticker = CreateFrame("Frame")
-        ticker:SetScript("OnUpdate", Tick)
-    end
-    ticker:Show()
+-- Re-read the per-unit flag through the native color path, sharing one
+-- player cooldown lookup across the casts currently on screen.
+function CastBar.RefreshInterrupts()
+    if not next(casting) then return end
+    local never, other = host.Interrupt.Pair()
+    for plate in pairs(casting) do CastBar.Update(plate, never, other) end
 end
 
 function CastBar.Layout(plate)

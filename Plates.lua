@@ -201,8 +201,13 @@ local function Acquire(nameplate)
     return ours
 end
 
-local function Release(ours)
+local function HidePlate(ours)
+    if host.CastBar then host.CastBar.Stop(ours) end
     ours:Hide()
+end
+
+local function Release(ours)
+    HidePlate(ours)
     ours:SetParent(UIParent)
     ours.unit = nil
     pool[#pool + 1] = ours
@@ -317,25 +322,25 @@ function Plates:Decide(ours)
 
     if not Setting("enabled") then
         RestoreStock(nameplate)
-        ours:Hide()
+        HidePlate(ours)
         return
     end
     -- A kind switched off, or a corpse or object, gets nothing at all.
     if InteractOnly(unit) or not host:UnitWants(unit, "showPlate") then
         SuppressStock(nameplate)
-        ours:Hide()
+        HidePlate(ours)
         return
     end
     -- Out of combat, hidden if asked, except your own target.
     if Setting("combatOnly") == true and not InCombatLockdown() and not Units.IsUnit(unit, "target") then
         SuppressStock(nameplate)
-        ours:Hide()
+        HidePlate(ours)
         return
     end
     local friendly = UnitReaction and (UnitReaction("player", unit) or 0) > 4
     if friendly and Setting("showFriendly") == false then
         RestoreStock(nameplate)
-        ours:Hide()
+        HidePlate(ours)
         return
     end
     SuppressStock(nameplate)
@@ -375,13 +380,17 @@ function Plates.Layout(ours, hasBar)
 end
 
 -- Size and every reading, for one plate.
-function Plates:Apply(ours)
+function Plates:Apply(ours, targetChanged)
+    local wasShown = ours:IsShown()
     self:Decide(ours)
     if not ours:IsShown() then return end
+    -- A target can reveal a previously hidden plate in combat-only mode.
+    if targetChanged and wasShown then self:UpdateTarget(ours); return end
 
     self:UpdateName(ours)
     Plates.Layout(ours, host:UnitWants(ours.unit, "showBar"))
-    if host.CastBar then host.CastBar.Update(ours) end
+    -- Newly shown plates already read their cast in OnShow.
+    if host.CastBar and wasShown then host.CastBar.Update(ours) end
 
     ours:ClearAllPoints()
     -- Clear of the ! or ? the game draws over a quest giver's head.
@@ -407,6 +416,7 @@ function Plates:Find(unit) return unit and byUnit[unit] or nil end
 function Plates:Added(unit)
     local nameplate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(unit)
     if not nameplate then return end
+    if byUnit[unit] and byUnit[unit] ~= active[nameplate] then self:Removed(unit) end
     local ours = active[nameplate] or Acquire(nameplate)
     active[nameplate] = ours
     if ours.unit and ours.unit ~= unit and byUnit[ours.unit] == ours then byUnit[ours.unit] = nil end
@@ -453,14 +463,11 @@ function Plates:Initialize()
     On({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
          "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_UPDATE",
          "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" }, ForUnit(function(ours)
-        if host.CastBar then host.CastBar.Update(ours) host.CastBar.Driving() end
+        if host.CastBar then host.CastBar.Update(ours) end
     end))
     -- Your interrupt coming off cooldown recolors every cast on screen.
     On("SPELL_UPDATE_COOLDOWN", function()
-        if not host.CastBar then return end
-        for _, ours in pairs(active) do
-            if ours.cast and ours.cast:IsShown() then host.CastBar.Update(ours) end
-        end
+        if host.CastBar then host.CastBar.RefreshInterrupts() end
     end)
 
     -- A creature that dies while its plate is up (the game may keep the
@@ -485,10 +492,7 @@ function Plates:Initialize()
     end)
 
     On("PLAYER_TARGET_CHANGED", function()
-        for _, ours in pairs(active) do
-            self:Decide(ours)
-            if ours:IsShown() then self:UpdateTarget(ours) end
-        end
+        for _, ours in pairs(active) do self:Apply(ours, true) end
     end)
     On({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }, function()
         for _, ours in pairs(active) do
@@ -498,6 +502,7 @@ function Plates:Initialize()
 end
 
 host:OnInitialize(function()
+    host.Interrupt.SetOverride(Setting("interruptSpell"))
     Plates:Initialize()
     -- Plates already out when the addon loaded (a /reload).
     if C_NamePlate and C_NamePlate.GetNamePlates then

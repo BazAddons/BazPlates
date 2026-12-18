@@ -73,12 +73,12 @@ host:RegisterUserGuide(host.name, {
         } },
 
         { title = "Cast bar", blocks = {
-            { type = "lead", text = "The cast bar's color tells you whether you can stop the cast." },
+            { type = "lead", text = "The color shows whether the cast can be interrupted and whether your interrupt is off cooldown. Check range, stance and resources separately." },
             { type = "table", columns = { "Color", "Meaning" }, rows = {
-                { "|cff44dd55Green|r", "You can interrupt it, right now." },
-                { "|cffeebb33Amber|r", "You could, but your interrupt is on cooldown." },
+                { "|cff44dd55Green|r", "Your interrupt is off cooldown." },
+                { "|cffeebb33Amber|r", "Your interrupt is on cooldown." },
                 { "|cffdd3333Red|r", "Nobody can interrupt it." },
-                { "|cff8ca6ccBlue|r", "You have no interrupt. Blue replaces green and amber." },
+                { "|cff8ca6ccBlue|r", "You have no known interrupt or the game hasn't supplied enough information." },
             } },
             { type = "paragraph", text = "BazPlates finds your interrupt in your spellbook: Pummel or Shield Bash, Kick, Counterspell, Earth Shock, or Feral Charge in bear form. The global cooldown never turns a cast amber." },
             { type = "h3", text = "Settings" },

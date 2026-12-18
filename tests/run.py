@@ -14,18 +14,21 @@ for file in sorted(ROOT.rglob("*.lua")):
     ok, error = compile_check(file.read_text(encoding="utf-8"), str(file.relative_to(ROOT)))
     assert ok, error
 
-run = lua.eval("""function(code, name, private)
-    local f = assert(loadstring(code, name))
-    return f("BazPlates", private)
-end""")
-lua.execute((ROOT / "tests/stubs.lua").read_text(encoding="utf-8"))
-private = lua.table()
-toc = (ROOT / "BazPlates.toc").read_text(encoding="utf-8")
-for line in toc.splitlines():
-    line = line.strip()
-    if not line or line.startswith("#"):
-        continue
-    path = ROOT / line.replace("\\", "/")
-    assert path.exists(), f"{line} is listed in the TOC but missing"
-    run(path.read_text(encoding="utf-8"), line, private)
-lua.execute((ROOT / "tests/smoke.lua").read_text(encoding="utf-8"))
+# Each test controls the saved settings and in-range units at login.
+for test in ("smoke", "casts"):
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    run = lua.eval("""function(code, name, private)
+        local f = assert(loadstring(code, name))
+        return f("BazPlates", private)
+    end""")
+    lua.execute((ROOT / "tests/stubs.lua").read_text(encoding="utf-8"))
+    private = lua.table()
+    toc = (ROOT / "BazPlates.toc").read_text(encoding="utf-8")
+    for line in toc.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        path = ROOT / line.replace("\\", "/")
+        assert path.exists(), f"{line} is listed in the TOC but missing"
+        run(path.read_text(encoding="utf-8"), line, private)
+    lua.execute((ROOT / f"tests/{test}.lua").read_text(encoding="utf-8"))

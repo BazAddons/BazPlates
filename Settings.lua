@@ -139,11 +139,11 @@ Add("focus", "threatColor", "Color by threat", "toggle", false, { disabled = Off
 
 Section("cast", "Cast bar", 5)
 Add("cast", "castBar", "Show what a unit is casting", "toggle", true, { disabled = Off,
-    desc = "A bar under the plate while the unit casts, colored by whether you can do anything about it."
-        .. "\n\n|cff44dd55Green|r: you can interrupt it, right now."
-        .. "\n|cffeebb33Amber|r: you could, but your interrupt is on cooldown."
-        .. "\n|cffdd3333Red|r: nobody can interrupt it."
-        .. "\n\nOn a class with no interrupt, green never shows: casts are plain blue, and the ones nobody can stop are red." })
+    desc = "Shows the cast and your interrupt cooldown. Check range and other requirements before using it."
+        .. "\n\n|cff44dd55Green|r means your interrupt is off cooldown."
+        .. "\n|cffeebb33Amber|r means your interrupt is on cooldown."
+        .. "\n|cffdd3333Red|r means the cast cannot be interrupted."
+        .. "\n|cff8ca6ccBlue|r means you have no known interrupt or the game hasn't supplied enough information." })
 Add("cast", "castHeight", "Bar height", "slider", 6, { min = 3, max = 20, step = 1, live = true, disabled = NoCastBar })
 Add("cast", "castSpellName", "Show the spell name", "toggle", true, { disabled = NoCastBar })
 Add("cast", "castTextSize", "Spell name size", "slider", 8, { min = 6, max = 16, step = 1, live = true,
