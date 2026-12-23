@@ -15,7 +15,7 @@ for file in sorted(ROOT.rglob("*.lua")):
     assert ok, error
 
 # Each test controls the saved settings and in-range units at login.
-for test in ("smoke", "casts"):
+for test in ("smoke", "casts", "auras", "target_container", "details", "player"):
     lua = LuaRuntime(unpack_returned_tuples=True)
     run = lua.eval("""function(code, name, private)
         local f = assert(loadstring(code, name))

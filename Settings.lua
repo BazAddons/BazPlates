@@ -3,7 +3,7 @@
 -- BazPlates: every setting, in one spec
 --
 -- Each entry names its default here, beside the control that changes it.
--- The Unit kinds page is a second spec, built from Kinds.lua's list. Its
+-- The Unit kinds page is built from Kinds.lua's list. Its
 -- answers are saved together under "kinds", which has no default: a kind
 -- with nothing saved follows the General page.
 ---------------------------------------------------------------------------
@@ -40,6 +40,9 @@ Add("general", "targetMark", "Mark your target", "toggle", true, { disabled = Of
     desc = "A gold border around your target's plate." })
 Add("general", "targetArrow", "Arrow over your target", "toggle", false, { disabled = Off,
     desc = "A gold arrow above your target's plate, pointing down at it." })
+Add("general", "targetInterruptArrow", "Interrupt colors on target arrow", "toggle", true, {
+    disabled = function() return Off() or not host:Get("targetArrow") end,
+    desc = "Gold for normal targeting or an uninterruptible cast. Orange when a cast is interruptible but your interrupt is unavailable or readiness is unknown. Green when your interrupt is usable, in range, and off cooldown." })
 Add("general", "targetArrowSize", "Arrow size", "slider", 20, { min = 12, max = 40, step = 2, live = true,
     disabled = function() return Off() or not host:Get("targetArrow") end })
 Add("general", "kindsHelp", nil, "note", nil, { style = "info",
@@ -102,6 +105,24 @@ Add("size", "fontFace", "Font", "select", "baz", {
     desc = "The font for names, levels and spell names. DorisPP is only offered where it has the letters for your game's language.",
 })
 Add("size", "nameSize", "Name size", "slider", 9, { min = 6, max = 18, step = 1, live = true, disabled = Off })
+Add("size", "healthText", "Health text", "select", "percent", { disabled = Off,
+    values = { off = "Off", percent = "Percentage", current = "Current health", both = "Health and percentage" },
+    desc = "Shows health at the left of the bar, leaving the level on the right." })
+Add("size", "healthTextSize", "Health text size", "slider", 8, { min = 6, max = 18, step = 1, live = true,
+    disabled = function() return Off() or host:Get("healthText") == "off" end })
+Add("size", "executeMark", "Execute threshold marker", "toggle", false, { disabled = Off,
+    desc = "Draws a small line at the chosen health percentage on enemies." })
+Add("size", "executeThreshold", "Execute threshold (%)", "slider", 20, { min = 5, max = 50, step = 1, live = true,
+    disabled = function() return Off() or not host:Get("executeMark") end })
+Add("size", "powerBar", "Resource bar", "select", "off", { disabled = Off,
+    values = { off = "Off", target = "Current target", all = "All visible plates" },
+    desc = "Shows mana, rage, energy or other active power below health." })
+Add("size", "powerHeight", "Resource bar height", "slider", 4, { min = 2, max = 12, step = 1, live = true,
+    disabled = function() return Off() or host:Get("powerBar") == "off" end })
+Add("size", "raidMarkers", "Show raid target icons", "toggle", true, { disabled = Off })
+Add("size", "questMarkers", "Show quest objectives", "toggle", true, { disabled = Off })
+Add("size", "markerSize", "Raid and quest icon size", "slider", 14, { min = 10, max = 32, step = 1, live = true,
+    disabled = function() return Off() or not (host:Get("raidMarkers") or host:Get("questMarkers")) end })
 Add("size", "showLevel", "Show level", "toggle", true, { disabled = Off,
     desc = "The unit's level, at the right of the bar. ?? means it is far above you." })
 Add("size", "showRank", "Mark rares and elites", "toggle", true, { disabled = Off,
@@ -120,6 +141,8 @@ Add("size", "sizeHelp", nil, "note", nil, { style = "info",
 ---------------------------------------------------------------------------
 
 Section("focus", "Focus", 4)
+Add("focus", "focusMark", "Mark your focus target", "toggle", true, { disabled = Off,
+    desc = "A blue border distinguishes your focus target when it is not your current target." })
 Add("focus", "nonTargetAlpha", "Fade everything else", "slider", 100, { min = 20, max = 100, step = 5, live = true, disabled = Off,
     desc = "How solid the plates that are not your target look. At 100 nothing fades, and with no target nothing fades either." })
 Add("focus", "targetScale", "Enlarge your target", "slider", 100, { min = 100, max = 160, step = 5, live = true, disabled = Off,
@@ -145,14 +168,197 @@ Add("cast", "castBar", "Show what a unit is casting", "toggle", true, { disabled
         .. "\n|cffdd3333Red|r means the cast cannot be interrupted."
         .. "\n|cff8ca6ccBlue|r means you have no known interrupt or the game hasn't supplied enough information." })
 Add("cast", "castHeight", "Bar height", "slider", 6, { min = 3, max = 20, step = 1, live = true, disabled = NoCastBar })
+Add("cast", "castIcon", "Show spell icon", "toggle", true, { disabled = NoCastBar })
+Add("cast", "castIconSize", "Spell icon size", "slider", 14, { min = 10, max = 28, step = 1, live = true,
+    disabled = function() return NoCastBar() or not host:Get("castIcon") end })
+Add("cast", "castRemaining", "Show remaining cast time", "toggle", true, { disabled = NoCastBar })
 Add("cast", "castSpellName", "Show the spell name", "toggle", true, { disabled = NoCastBar })
 Add("cast", "castTextSize", "Spell name size", "slider", 8, { min = 6, max = 16, step = 1, live = true,
-    disabled = function() return NoCastBar() or not host:Get("castSpellName") end })
-Add("cast", "interruptSpell", "Interrupt spell ID", "input", 0, { disabled = NoCastBar,
+    disabled = function() return NoCastBar() or not (host:Get("castSpellName") or host:Get("castRemaining")) end })
+Add("cast", "interruptSpell", "Interrupt spell ID", "input", 0, {
+    disabled = function() return Off() or (NoCastBar() and not (host:Get("targetArrow") and host:Get("targetInterruptArrow"))) end,
     desc = "Leave at 0 to find your interrupt in your spellbook: Pummel or Shield Bash, Kick, Counterspell, Earth Shock, or Feral Charge in bear form. Enter a spell ID to name one yourself.",
     get = function() return tostring(host:Get("interruptSpell") or 0) end,
     set = function(_, value) host:Set("interruptSpell", tonumber(value) or 0) end,
 })
+
+---------------------------------------------------------------------------
+-- Auras
+---------------------------------------------------------------------------
+
+Section("auras", "Auras", 6)
+Add("auras", "targetAuras", "Show auras", "toggle", true, { disabled = Off,
+    desc = "Displays filtered auras on your selected target above the name." })
+local function NoAuras() return Off() or not host:Get("targetAuras") end
+Add("auras", "auraAllEnemies", "Track auras on other enemies", "toggle", false, { disabled = NoAuras,
+    desc = "Track the same aura filters on nearby enemy and neutral nameplates as well." })
+Add("auras", "auraOwnDebuffs", "Your harmful auras", "toggle", true, { disabled = NoAuras })
+Add("auras", "auraOwnBuffs", "Your helpful auras", "toggle", true, { disabled = NoAuras })
+Add("auras", "auraEnemyBuffs", "Buffs on enemies", "toggle", false, { disabled = NoAuras,
+    desc = "Show helpful auras applied by others to hostile or neutral units." })
+Add("auras", "auraCrowdControl", "Crowd control from others", "toggle", false, { disabled = NoAuras,
+    desc = "Show readable stuns, fears, slows and other crowd control applied by other players." })
+Add("auras", "auraTimers", "Show remaining time", "toggle", true, { disabled = NoAuras })
+Add("auras", "auraStacks", "Show stack counts", "toggle", true, { disabled = NoAuras })
+Add("auras", "auraSize", "Aura icon size", "slider", 19, { min = 12, max = 32, step = 1, live = true, disabled = NoAuras })
+Add("auras", "auraLimit", "Maximum auras per nameplate", "slider", 12, { min = 1, max = 40, step = 1, live = true, disabled = NoAuras })
+
+---------------------------------------------------------------------------
+-- Unit frames have their own controls, independent of overhead plates.
+---------------------------------------------------------------------------
+local function RegisterFrameOptions(title, prefix)
+    local unit = title:lower()
+    local party = title == "Party"
+    local frames = { sections = {
+        unit = { label = title, order = 1 },
+        size = { label = "Size and position", order = 2 },
+        proportions = { label = "Bar proportions", order = 3 },
+        labels = { label = "Bar text", order = 4 },
+    }, entries = {} }
+    local function Option(section, key, label, kind, default, opts)
+        local entry = opts or {}
+        entry.section, entry.key, entry.label, entry.type = section, key, label, kind
+        entry.order = #frames.entries + 1
+        if default ~= nil then
+            host.defaults[key] = default
+            entry.get = function() return host:Get(key) end
+            entry.set = function(_, value) host:Set(key, value) end
+        end
+        frames.entries[entry.order] = entry
+        return entry
+    end
+    local function ClassHealth()
+        Option("unit", prefix .. "ClassColor", "Class-colored health", "toggle", false, {
+            desc = "Use each player's class color for health. NPCs keep the green bar." })
+    end
+    if title == "Raid" then
+        frames.sections.proportions = nil
+        Option("unit", "raidUnitFrame", "Show raid frames", "toggle", true)
+        Option("unit", "raidTest", "Test mode", "toggle", nil, {
+            get = function() return host.raidTesting or false end,
+            set = function(_, enabled) host:SetRaidTest(enabled) end,
+            disabled = function() return InCombatLockdown() or IsInGroup() end,
+            desc = "Show 40 sample health bars while solo. Joining a group or entering combat ends the preview." })
+        Option("unit", "raidUnitHideDefault", "Hide default raid frames", "toggle", true, {
+            disabled = function() return not host:Get("raidUnitFrame") end })
+        ClassHealth()
+        Option("unit", "raidUnitLocked", "Lock raid frames", "toggle", false)
+        Option("size", "raidUnitLayout", "Group layout", "select", "balanced", {
+            values = { balanced = "Balanced (4 across)", wide = "Wide (8 across)", tall = "Tall (2 across)", rows = "Rows (5 members across)" },
+            sorting = { "balanced", "wide", "tall", "rows" } })
+        local sizes = {
+            { "Width", "Member width", 108, 64, 180 },
+            { "Height", "Member height", 30, 20, 60 },
+            { "Scale", "Overall scale", 1, .6, 1.6, .05, "percent" },
+            { "Gap", "Gap between members", 3, 0, 16 },
+            { "GroupGap", "Gap between groups", 12, 0, 48 },
+        }
+        for _, item in ipairs(sizes) do
+            Option("size", prefix .. item[1], item[2], "slider", item[3], {
+                min = item[4], max = item[5], step = item[6] or 1, format = item[7], live = true })
+        end
+        Option("size", "resetRaidSize", "Reset size", "execute", nil, { func = function()
+            for _, item in ipairs(sizes) do host:Set(prefix .. item[1], item[3]) end
+        end })
+        Option("size", "resetRaidPosition", "Reset position", "execute", nil, {
+            func = function() host:Set("raidUnitPosition", nil) end })
+        Option("labels", "raidUnitHealthHover", "Show health values on hover", "toggle", true)
+        Option("labels", "raidUnitFont", "Font", "select", "baz", { values = function() return host:FontChoices() end })
+        Option("labels", "raidUnitTextSize", "Text size", "slider", 11, { min = 8, max = 16, step = 1, live = true })
+        host:RegisterSettingsSpec(host.name .. "-Raid", frames)
+        return
+    end
+    Option("unit", prefix .. "Frame", "Show " .. unit .. " frame", "toggle", true, {
+        desc = party and "Show up to four party members outside raids, with portraits, health and power."
+            or "Show the portrait, health, power and cast bar. Turning this off restores the game's " .. unit .. " frame." })
+    if party then
+        Option("unit", "partyTest", "Test mode", "toggle", nil, {
+            get = function() return host.partyTesting or false end,
+            set = function(_, enabled) host:SetPartyTest(enabled) end,
+            disabled = function() return InCombatLockdown() or IsInGroup() end,
+            desc = "Preview four members while solo. Joining a group, entering combat or reloading ends the preview." })
+    end
+    Option("unit", prefix .. "HideDefault", "Hide default " .. unit .. " frame", "toggle", true, {
+        disabled = function() return not host:Get(prefix .. "Frame") end,
+        desc = "Uncheck to see the game's " .. unit .. " frame alongside BazPlates." })
+    ClassHealth()
+    Option("unit", prefix .. "Portrait2D", "Use 2D portraits", "toggle", false, {
+        desc = "Use the game's flat unit portrait in place of the animated model." })
+    Option("unit", prefix .. "Mirrored", "Mirror frame", "toggle", title == "Target", {
+        desc = "Put the portrait and level on the right and fill the bars from right to left." })
+    local rotation = Option("unit", prefix .. "Rotation", "Portrait rotation (degrees)", "slider", title == "Target" and -55 or 0, {
+        min = -180, max = 180, step = 1, live = true,
+        disabled = function() return host:Get(prefix .. "Portrait2D") end,
+        desc = "Turn the portrait. Use /bazplates rotate " .. unit .. " to adjust it with the mouse wheel." })
+    host.defaults[prefix .. "FlippedRotation"] = title == "Target" and 0 or -55
+    local function RotationKey()
+        return prefix .. (host:Get(prefix .. "Mirrored") == (title == "Target") and "Rotation" or "FlippedRotation")
+    end
+    rotation.get = function() return host:Get(RotationKey()) end
+    rotation.set = function(_, value) host:Set(RotationKey(), value) end
+    host[prefix .. "RotationOption"] = rotation
+    if title == "Player" then
+        Option("unit", prefix .. "Resting", "Animated resting indicator", "toggle", true)
+    end
+    Option("unit", prefix .. "Badge", "Level badge", "select", "Bevel", {
+        values = { Bevel = "Forever leather", Fine = "Fine rim", Copper = "Beveled copper", Rivets = "Riveted", off = "Hidden" },
+        sorting = { "Bevel", "Fine", "Copper", "Rivets", "off" } })
+    Option("unit", prefix .. "Locked", "Lock " .. unit .. " frame", "toggle", false, {
+        desc = party and "Drag the first member to move the group. Its handle resizes all members."
+            or "Unlock to drag the frame and show the resize handle below the bars." })
+    host[prefix .. "Width"] = Option("size", prefix .. "Width", "Width", "slider", 236, {
+        min = 210, max = 500, step = 1, live = true })
+    host[prefix .. "Height"] = Option("size", prefix .. "Height", "Height", "slider", party and 76 or 104, {
+        min = 68, max = 140, step = 1, live = true })
+    Option("size", prefix .. "Scale", "Overall scale", "slider", 1, {
+        min = .6, max = 1.6, step = .05, format = "percent", live = true })
+    if party then
+        Option("size", prefix .. "Gap", "Gap between members", "slider", 14, {
+            min = 0, max = 48, step = 1, live = true,
+            desc = "Adjust the vertical space between party frames. Small gaps can put the level badge over the next portrait." })
+    end
+    Option("size", "reset" .. title .. "Size", "Reset size", "execute", nil, { func = function()
+        for _, key in ipairs({ prefix .. "Width", prefix .. "Height", prefix .. "Scale" }) do host:Set(key, host.defaults[key]) end
+        if party then host:Set(prefix .. "Gap", host.defaults[prefix .. "Gap"]) end
+    end })
+    Option("size", "reset" .. title .. "Position", "Reset position", "execute", nil, {
+        func = function() host:Set(prefix .. "Position", nil) end })
+    local weights = {}
+    local bars = party and { "Health", "Power" } or { "Health", "Power", "Cast" }
+    for i, name in ipairs(bars) do
+        weights[i] = prefix .. name .. "Weight"
+        Option("proportions", weights[i], name .. " shares", "slider", i == 1 and 2 or 1, {
+            min = 1, max = 4, step = 1, live = true,
+            desc = party and "With 2 health shares and 1 power share, health gets two thirds of the frame."
+                or "Split the available height into shares. With 2 health, 1 power and 1 cast, health gets half the frame." })
+    end
+    Option("proportions", "reset" .. title .. "Proportions", "Reset proportions", "execute", nil, {
+        func = function()
+            for _, key in ipairs(weights) do host:Set(key, host.defaults[key]) end
+        end })
+    local readouts = { both = "Current / maximum", current = "Current", off = "Hidden" }
+    Option("labels", prefix .. "HealthText", "Health", "select", "both", { values = readouts })
+    Option("labels", prefix .. "HealthHover", "Show health text only on hover", "toggle", true, {
+        disabled = function() return host:Get(prefix .. "HealthText") == "off" end,
+        desc = "Show health values when the pointer is over the " .. unit .. " frame." })
+    Option("labels", prefix .. "PowerText", "Power", "select", "both", { values = readouts })
+    Option("labels", prefix .. "PowerHover", "Show power text only on hover", "toggle", true, {
+        disabled = function() return host:Get(prefix .. "PowerText") == "off" end,
+        desc = "Show mana, rage or energy values when the pointer is over the " .. unit .. " frame." })
+    if party then
+        Option("labels", prefix .. "Names", "Show names when health text is hidden", "toggle", true)
+    else
+        Option("labels", prefix .. "SpellName", "Show spell name", "toggle", true)
+    end
+    Option("labels", prefix .. "Font", "Font", "select", "baz", {
+        values = function() return host:FontChoices() end })
+    Option("labels", prefix .. "TextSize", "Text size", "slider", 12, { min = 8, max = 16, step = 1, live = true })
+    host:RegisterSettingsSpec(host.name .. "-" .. title, frames)
+end
+RegisterFrameOptions("Player", "player")
+RegisterFrameOptions("Target", "targetUnit")
+RegisterFrameOptions("Party", "partyUnit")
+RegisterFrameOptions("Raid", "raidUnit")
 
 ---------------------------------------------------------------------------
 -- Unit kinds: one group per kind, built from Kinds.lua's list.

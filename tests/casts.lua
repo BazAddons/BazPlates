@@ -203,4 +203,113 @@ TestNamePlates.nameplate1 = nil
 local fresh = Add("nameplate1", Mob("Fresh"))
 assert(not fresh.cast:IsShown() and not driver:IsShown() and not host.Plates:Active()[stock],
     "retained the old frame for a reassigned token")
-print("nameplate cast and interrupt test passed")
+
+-- The target arrow is independent of cast bar visibility and checks actual
+-- usability as well as the spell's cooldown and interruptible flag.
+issecretvalue = function(v) return v == secret end
+local usable, inRange, canAttack, dead = true, true, true, false
+function C_Spell.IsSpellUsable(id) return usable end
+function C_Spell.IsSpellInRange(id, unit)
+    assert(unit == "target")
+    return inRange
+end
+function UnitCanAttack() return canAttack end
+function UnitIsDeadOrGhost() return dead end
+
+local target = Mob("Arrow target")
+local arrowPlate = Add("nameplate5", target)
+host:Set("interruptSpell", 72)
+host:Set("targetArrow", true)
+host:Set("castBar", false)
+TestTarget, TestUnits.target = arrowPlate.unit, target
+TestFire("PLAYER_TARGET_CHANGED")
+local function Arrow(r, g, b)
+    local c = arrowPlate.arrow.vertex
+    assert((c.r or c[1]) == r and (c.g or c[2]) == g and (c.b or c[3]) == b, "wrong target arrow color")
+end
+local function Gold() Arrow(1, 1, 1) end
+local function Orange() Arrow(1, 0.48, 0.22) end
+local function Green() Arrow(0.28, 1, 0.28) end
+
+assert(arrowPlate.arrow:IsShown() and not arrowPlate.cast:IsShown())
+Gold()
+target.casting = Spell("Heal", false, 1000, 100000)
+cooldown = ready
+TestFire("UNIT_SPELLCAST_START", "target")
+Green()
+cooldown = { startTime = GetTime(), duration = 1.5 }
+TestFire("SPELL_UPDATE_COOLDOWN")
+Orange()
+cooldown = ready
+TestFire("SPELL_UPDATE_COOLDOWN")
+Green()
+inRange = false
+TestAdvance(.2)
+Orange()
+inRange = nil
+TestAdvance(.2)
+Orange()
+inRange = true
+usable = false
+TestFire("SPELL_UPDATE_USABLE")
+Orange()
+usable = true
+canAttack = false
+TestAdvance(.2)
+Orange()
+canAttack = true
+dead = true
+TestAdvance(.2)
+Orange()
+dead = false
+TestAdvance(.2)
+Green()
+target.casting.locked = true
+TestFire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
+Gold()
+target.casting.locked = nil
+TestAdvance(.2)
+Gold()
+target.casting.locked = false
+cooldown = { startTime = secret, duration = secret, isActive = true, isOnGCD = true }
+TestFire("SPELL_UPDATE_COOLDOWN")
+Orange()
+cooldown.isActive = false
+TestFire("SPELL_UPDATE_COOLDOWN")
+Green()
+inRange = secret
+TestAdvance(.2)
+Orange()
+inRange = true
+target.casting.locked = secret
+local arrowNative = arrowPlate.arrow.SetVertexColorFromBoolean
+local nativeFlag
+function arrowPlate.arrow:SetVertexColorFromBoolean(flag, yes, no)
+    nativeFlag = flag
+    -- Model the client resolving a restricted interruptible flag to false.
+    arrowNative(self, flag ~= secret and flag, yes, no)
+end
+TestAdvance(.2)
+assert(nativeFlag == secret)
+Green()
+target.casting = nil
+target.channel = Spell("Channel", false, 1000, 100000)
+TestFire("UNIT_SPELLCAST_CHANNEL_START", arrowPlate.unit)
+Green()
+target.channel.hi = GetTime() * 1000
+TestAdvance(.2)
+Gold()
+target.channel.hi = 100000
+TestAdvance(.2)
+Green()
+host:Set("targetInterruptArrow", false)
+Gold()
+host:Set("targetInterruptArrow", true)
+Green()
+TestTarget, TestUnits.target = nil, nil
+TestFire("PLAYER_TARGET_CHANGED")
+Gold()
+assert(not arrowPlate.arrow:IsShown())
+TestFire("NAME_PLATE_UNIT_REMOVED", arrowPlate.unit)
+
+print("nameplate cast, interrupt and target arrow test passed")

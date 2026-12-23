@@ -81,7 +81,10 @@ function Object:GetFrameLevel() return 1 end
 function Object:GetParent() return self.parent end
 function Object:GetName() return self.name end
 function Object:GetObjectType() return self.kind end
-function Object:SetText(t) self.text = t end
+function Object:SetText(t)
+    if self.kind == "FontString" then assert(self.font or self.fontTemplate, "FontString:SetText(): Font not set") end
+    self.text = t
+end
 function Object:GetText() return self.text end
 function Object:GetStringWidth() return #(self.text or "") * 6 end
 function Object:GetStringHeight() return 12 end
@@ -106,7 +109,12 @@ function Object:RegisterEvent(event) self.events = self.events or {}; self.event
 function Object:UnregisterEvent(event) if self.events then self.events[event] = nil end end
 function Object:CreateTexture() return New("Texture", self) end
 function Object:CreateMaskTexture() return New("Texture", self) end
-function Object:CreateFontString() return New("FontString", self) end
+function Object:CreateFontString(_, _, template)
+    local text = New("FontString", self)
+    text.fontTemplate = template
+    return text
+end
+function Object:SetFontObject(template) self.fontTemplate = template end
 function Object:CreateMaskTexture() return New("MaskTexture", self) end
 function Object:CreateAnimationGroup() return New("AnimationGroup", self) end
 function Object:CreateAnimation(kind) local a = New(kind or "Animation", self); a.SetScaleFrom = function() end; return a end
@@ -171,7 +179,7 @@ for q, c in pairs({ [0] = { .6, .6, .6 }, { 1, 1, 1 }, { .1, 1, 0 }, { 0, .4, .9
     ITEM_QUALITY_COLORS[q] = { r = c[1], g = c[2], b = c[3] }
 end
 RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
-C_Texture = { GetAtlasInfo = function(name) return name:find("loottoast") and {} or nil end }
+C_Texture = { GetAtlasInfo = function(name) return (name:find("loottoast") or name:match("%-c60$")) and {} or nil end }
 -- Blizzard settings panel, enough for the shared library to register pages.
 local function Category(name) return { name = name, GetID = function() return name end, SetName = function() end } end
 Settings = {
@@ -196,7 +204,7 @@ function Object:SetParent(parent) self.parent = parent end
 function Object:IsProtected() return false end
 function Object:SetSmoothScaling(on) self.smooth = on end
 function Object:SetTextColor(r, g, b) self.color = { r, g, b } end
-function Object:SetFormattedText(fmt, ...) self.text = fmt:format(...) end
+function Object:SetFormattedText(fmt, ...) self:SetText(fmt:format(...)) end
 function Object:SetStatusBarColor(r, g, b) self.barColor = { r, g, b } end
 function Object:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
 function Object:SetValue(v) self.value = v end

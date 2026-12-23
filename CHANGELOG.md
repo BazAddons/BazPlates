@@ -1,13 +1,8 @@
-# BazPlates
+# BazPlates v011
 
-## 010
-
-- Drag supported WoW windows by the title bar and click a window to bring it forward. BazLib also gives the Game Menu a matching title bar.
-
-## 009
-
-- Updated BazLib window controls and the settings shortcut on the portrait.
-
-## 008
-
-- New minimap buttons start in separate positions across Baz Addons. Your saved position and launcher choice take priority.
+- Open Unit Frames in BazPlates settings to customize your Player, Target, Party and Raid frames. The Target portrait starts on the right, facing your character.
+- Choose 2D or 3D portraits for Player, Target and Party. You can turn on class-colored health separately for each frame type.
+- Hover to see health and power values. Adjust the height of the health, power and cast bars on Player and Target.
+- Party frames show names, levels, health and power. Adjust their scale and spacing, then try `/bazplates party test` while solo.
+- Raid frames show health by subgroup. Choose from four layouts and adjust spacing between members and groups separately. Preview all 40 spots with `/bazplates raid test`.
+- Enemy nameplates now show debuffs and give clearer feedback about casts and interrupts.

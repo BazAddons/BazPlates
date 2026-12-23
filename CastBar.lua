@@ -23,6 +23,14 @@ function CastBar.Build(plate)
     bar:SetFrameLevel((plate:GetFrameLevel() or 1) + 2)
     bar:Hide()
     plate.cast = bar
+    bar.spellIcon = bar:CreateTexture(nil, "OVERLAY")
+    bar.spellIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    bar.spellIcon:Hide()
+    bar.remaining = bar.fill:CreateFontString(nil, "OVERLAY")
+    bar.remaining:SetFont(STANDARD_TEXT_FONT, 7, "OUTLINE")
+    if bar.remaining.SetSmoothScaling then bar.remaining:SetSmoothScaling(true) end
+    bar.remaining:SetJustifyH("RIGHT")
+    bar.remaining:Hide()
     -- The client can hide the carrier without removing the unit token.
     -- Its children get these scripts even if their own shown flag stays set.
     plate:HookScript("OnHide", CastBar.Stop)
@@ -36,16 +44,48 @@ local function Missing(value)
     return not (issecretvalue and issecretvalue(value)) and value == nil
 end
 
+local function Plain(value) return not (issecretvalue and issecretvalue(value)) end
+
+local function Remaining(bar)
+    if Setting("castRemaining") == false then bar.remaining:Hide() return end
+    local seconds
+    if bar.duration then
+        local ok, value = pcall(function() return bar.duration:GetRemainingDuration() end)
+        if ok then seconds = value end
+    end
+    if Missing(seconds) and bar.endMs then
+        seconds = math.max(0, bar.endMs / 1000 - GetTime())
+    end
+    local available = not Missing(seconds)
+    bar.remaining:SetShown(available)
+    if available then
+        local ok = pcall(bar.remaining.SetFormattedText, bar.remaining, "%.1fs", seconds)
+        if not ok then bar.remaining:Hide() end
+    end
+end
+
 local function Fill(bar, unit, never, other)
-    local name, _, _, startMs, endMs, _, _, notInterruptible = UnitCastingInfo(unit)
+    local name, _, texture, startMs, endMs, _, _, notInterruptible = UnitCastingInfo(unit)
+    local durationAPI = UnitCastingDuration
     if Missing(name) and UnitChannelInfo then
-        name, _, _, startMs, endMs, _, notInterruptible = UnitChannelInfo(unit)
+        name, _, texture, startMs, endMs, _, notInterruptible = UnitChannelInfo(unit)
+        durationAPI = UnitChannelDuration
     end
     if Missing(name) or Missing(startMs) or Missing(endMs) then return false end
 
     bar.fill:SetMinMaxValues(startMs, endMs)
     bar.fill:SetValue(GetTime() * 1000)
     if Setting("castSpellName") ~= false then bar:SetFormattedText("%s", name) else bar:SetText("") end
+    local hasIcon = Setting("castIcon") ~= false and not Missing(texture)
+    bar.spellIcon:SetShown(hasIcon)
+    if hasIcon then bar.spellIcon:SetTexture(texture) end
+    bar.endMs = Plain(endMs) and type(endMs) == "number" and endMs or nil
+    bar.duration = nil
+    if Setting("castRemaining") ~= false and durationAPI then
+        local ok, duration = pcall(durationAPI, unit)
+        if ok and Plain(duration) then bar.duration = duration end
+    end
+    Remaining(bar)
     host.Interrupt.PaintFill(bar.fill, notInterruptible, never, other)
     return true
 end
@@ -57,7 +97,10 @@ local ticker = CreateFrame("Frame")
 ticker:Hide()
 ticker:SetScript("OnUpdate", function()
     local now = GetTime() * 1000
-    for plate in pairs(casting) do plate.cast.fill:SetValue(now) end
+    for plate in pairs(casting) do
+        plate.cast.fill:SetValue(now)
+        Remaining(plate.cast)
+    end
 end)
 
 function CastBar.Stop(plate)
@@ -65,6 +108,9 @@ function CastBar.Stop(plate)
     casting[plate] = nil
     plate.cast:Hide()
     plate.cast:SetText("")
+    plate.cast.remaining:Hide()
+    plate.cast.spellIcon:Hide()
+    plate.cast.duration, plate.cast.endMs = nil, nil
     if not next(casting) then ticker:Hide() end
 end
 
@@ -96,6 +142,19 @@ function CastBar.Layout(plate)
     if not bar then return end
     bar:SetBarSize(tonumber(Setting("width")) or 110, tonumber(Setting("castHeight")) or 6)
     bar:ClearAllPoints()
-    bar:SetPoint("TOP", plate.health, "BOTTOM", 0, -2)
-    bar:SetTextStyle(host:FontPath(Setting("fontFace")) or STANDARD_TEXT_FONT, tonumber(Setting("castTextSize")) or 8)
+    local anchor = plate.power and plate.power:IsShown() and plate.power or plate.health
+    bar:SetPoint("TOP", anchor, "BOTTOM", 0, -2)
+    local font = host:FontPath(Setting("fontFace")) or STANDARD_TEXT_FONT
+    local size = tonumber(Setting("castTextSize")) or 8
+    bar:SetTextStyle(font, size)
+    bar.text:ClearAllPoints()
+    bar.text:SetPoint("LEFT", bar.fill, "LEFT", 2, 0)
+    bar.text:SetPoint("RIGHT", bar.fill, "RIGHT", Setting("castRemaining") ~= false and -28 or -2, 0)
+    bar.remaining:ClearAllPoints()
+    bar.remaining:SetPoint("RIGHT", bar.fill, "RIGHT", -2, 0)
+    bar.remaining:SetFont(font, math.max(7, size - 1), "OUTLINE")
+    local iconSize = tonumber(Setting("castIconSize")) or 14
+    bar.spellIcon:SetSize(iconSize, iconSize)
+    bar.spellIcon:ClearAllPoints()
+    bar.spellIcon:SetPoint("RIGHT", bar, "LEFT", -3, 0)
 end

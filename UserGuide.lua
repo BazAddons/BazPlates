@@ -13,8 +13,38 @@ host:RegisterUserGuide(host.name, {
                 "Click the minimap button to open settings too.",
                 "Right-click the minimap button to switch between BazPlates and the game's own nameplates.",
             } },
-            { type = "paragraph", text = "Settings live on two pages. **General** holds the look, size, focus and cast bar settings. **Unit kinds** lets each kind of unit choose its own." },
+            { type = "paragraph", text = "**General** holds the nameplate settings. **Unit kinds** lets each kind of unit choose its own. Select **Unit Frames** in the sidebar for the **Player**, **Target**, **Party** and **Raid** tabs." },
+            { type = "paragraph", text = "Each unit frame tab has its own **Class-colored health** option. Player, Target and Party also offer **Use 2D portraits**. Switch back to 3D to use your saved rotation." },
             { type = "note", style = "info", text = "How many plates you see, how far away, and whether friendly units get one at all are the game's own settings, under Options, Nameplates." },
+        } },
+
+        { title = "Player frame", blocks = {
+            { type = "paragraph", text = "Your 3D portrait sits beside your health, power and current spell. The bottom row stays empty between casts. Channels drain as the spell runs." },
+            { type = "paragraph", text = "Open **Unit Frames** → **Player** with **/bazplates player**. Uncheck {setting:playerHideDefault} to keep the game's frame visible too. Turning off {setting:playerFrame} restores the original frame." },
+            { type = "paragraph", text = "Your level appears on the Forever leather badge. Choose a copper rim under {setting:playerBadge} or hide the level. The {setting:playerResting} option shows moving Zs above your portrait when you are resting outside combat." },
+            { type = "paragraph", text = "When unlocked, drag the frame to move it. Drag the gold handle at the bottom right to adjust width and height. Left-click to target yourself or right-click for your character menu." },
+            { type = "paragraph", text = "Use {setting:playerLocked} or **/bazplates lock** to hide the handle and prevent dragging. Use **/bazplates unlock** to move it again. Changes during combat take effect afterward." },
+            { type = "paragraph", text = "{setting:playerScale} changes the whole frame, including its text. Use {setting:resetPlayerSize} to restore the original dimensions or {setting:resetPlayerPosition} to bring it back to its starting spot." },
+            { type = "paragraph", text = "Under **Bar proportions**, health starts with two shares of the height, power and casting with one each. Adjust the shares or use {setting:resetPlayerProportions} to restore them." },
+            { type = "paragraph", text = "Hover over the player frame to see health and power values. Uncheck {setting:playerHealthHover} or {setting:playerPowerHover} to keep either visible. Under **Bar text**, choose the values to show and change the {setting:playerFont} and {setting:playerTextSize} for all three bars." },
+        } },
+
+        { title = "Target frame", blocks = {
+            { type = "paragraph", text = "Select a target to show its portrait, level, health, power and current spell. Clear your target to hide the frame. Hover over it to see health and power values." },
+            { type = "paragraph", text = "Open **Unit Frames** → **Target** with **/bazplates target**. The portrait starts on the right. Uncheck **Mirror frame** to move it to the left. Drag the unlocked handle below the bars to resize. **/bazplates lock** and **/bazplates unlock** affect all unit frames." },
+        } },
+
+        { title = "Party frames", blocks = {
+            { type = "paragraph", text = "Open **Unit Frames** > **Party** with **/bazplates party**. Up to four other members appear in a stack outside raids. Each portrait has a level badge, health and power. Hover to see values in place of the name." },
+            { type = "paragraph", text = "While solo, toggle **Test mode** or type **/bazplates party test** to preview four members using your portrait. Layout changes carry over to your real party. Joining a group, entering combat or reloading ends the preview." },
+            { type = "paragraph", text = "Unlock the stack with **/bazplates unlock**. Drag the first member to move the group or use its handle to resize everyone. Use **/bazplates lock** to finish. Left-click a member to target them or right-click for their menu." },
+            { type = "paragraph", text = "Adjust {setting:partyUnitGap} under **Size and position** to space the frames vertically. Use {setting:partyUnitMirrored} to swap sides. To keep the original party frames too, uncheck {setting:partyUnitHideDefault}. Turning off {setting:partyUnitFrame} restores the original frames." },
+        } },
+
+        { title = "Raid frames", blocks = {
+            { type = "paragraph", text = "Open **Unit Frames** > **Raid** with **/bazplates raid**. Each labeled group holds up to five health bars. Hover to see health values, left-click to target a member, or right-click for their menu." },
+            { type = "paragraph", text = "Use **/bazplates raid test** while solo to preview all eight groups. Drag any unlocked health bar to move the grid. Test mode ends when you join a group or enter combat." },
+            { type = "paragraph", text = "Choose **Balanced**, **Wide**, **Tall**, or **Rows** under {setting:raidUnitLayout}. Adjust {setting:raidUnitGap} and {setting:raidUnitGroupGap} separately. Each subgroup keeps its place when members leave." },
         } },
 
         { title = "What a plate shows", blocks = {
@@ -28,6 +58,7 @@ host:RegisterUserGuide(host.name, {
                 { "{setting:showFriendly}", "Untick to leave friendly units with the game's own plates." },
                 { "{setting:targetMark}", "A gold border around your target's plate." },
                 { "{setting:targetArrow}", "A gold arrow above your target's plate, pointing down at it. {setting:targetArrowSize} sets how big it is." },
+                { "{setting:targetInterruptArrow}", "Gold during normal targeting or a cast that cannot be interrupted. Orange during an interruptible cast if your interrupt is unavailable or readiness is unknown. Green when your interrupt is usable, in range and off cooldown. The game may still require line of sight and facing." },
             } },
             { type = "h3", text = "Size and text" },
             { type = "list", items = {
@@ -35,6 +66,9 @@ host:RegisterUserGuide(host.name, {
                 "{setting:fontFace} is used for names, levels and spell names. DorisPP is only offered where it has the letters for your game's language.",
                 "{setting:nameSize} sets the name. The level is drawn a little smaller to match.",
                 "{setting:showLevel} puts the level at the right of the bar. ?? means the unit is far above you.",
+                "{setting:healthText} shows percentage, current health, both, or neither. {setting:healthTextSize} adjusts its size. {setting:executeMark} and {setting:executeThreshold} mark the chosen percentage on enemy health bars.",
+                "{setting:powerBar} can show the current target's resource bar, resource bars on all visible plates, or none. {setting:powerHeight} adjusts its height.",
+                "{setting:raidMarkers} shows raid icons on the left. {setting:questMarkers} shows active quest objectives on the right. {setting:markerSize} controls both icon sizes.",
                 "{setting:showRank} adds the rank: 62+ for an elite, 62 Rare+ for a rare elite, ?? Boss for a world boss.",
                 "{setting:showSurname} shows a player's last name. Untick for first names only.",
                 "{setting:showGuild} adds the guild in angle brackets above the name, and the plate grows a line to fit it.",
@@ -61,6 +95,7 @@ host:RegisterUserGuide(host.name, {
         { title = "Focus", blocks = {
             { type = "paragraph", text = "The Focus group helps your target stand out and shows what is coming for you." },
             { type = "list", items = {
+                "{setting:focusMark} adds a blue border around your focus target when it differs from your current target.",
                 "{setting:nonTargetAlpha} sets how solid the plates that are not your target look. At 100 nothing fades.",
                 "{setting:targetScale} makes your target's plate bigger, up to 160%. It grows around the unit, so it stays in place.",
                 "{setting:offsetY} moves every plate up or down from where the game puts it.",
@@ -86,9 +121,21 @@ host:RegisterUserGuide(host.name, {
                 "{setting:castBar} turns the cast bar on or off.",
                 "{setting:castHeight} sets how tall it is.",
                 "{setting:castSpellName} and {setting:castTextSize} control the text on it.",
+                "{setting:castIcon} shows the spell icon and {setting:castIconSize} adjusts it. {setting:castRemaining} displays the remaining cast time when the client provides it.",
                 "{setting:interruptSpell} names your interrupt yourself. Leave it at 0 to find it in your spellbook.",
             } },
             { type = "note", style = "tip", text = "If your class has an interrupt BazPlates does not know, type its spell ID into {setting:interruptSpell} and the green and amber colors work for it too." },
+        } },
+
+        { title = "Auras", blocks = {
+            { type = "lead", text = "Choose the effects you want to see in the Auras group of General. Icons sit above the unit's name, and the target arrow rises to make room." },
+            { type = "list", items = {
+                "{setting:targetAuras} turns the aura display on or off. {setting:auraAllEnemies} also tracks effects on nearby enemy and neutral units.",
+                "{setting:auraOwnDebuffs} and {setting:auraOwnBuffs} track harmful and helpful effects you or your pet apply.",
+                "{setting:auraEnemyBuffs} adds buffs applied to enemies by other units. {setting:auraCrowdControl} adds other players' crowd control.",
+                "{setting:auraTimers} and {setting:auraStacks} control text over the icons. {setting:auraSize} and {setting:auraLimit} control their size and number.",
+            } },
+            { type = "note", style = "info", text = "WoW Forever restricts some information during combat and in instances. BazPlates shows the values the client makes available." },
         } },
 
         { title = "Friendly pets", blocks = {

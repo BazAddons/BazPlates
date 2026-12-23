@@ -2,7 +2,8 @@
 ---------------------------------------------------------------------------
 -- BazPlates: can you stop that cast?
 --
--- Readiness describes the cooldown, not range, stance or resources.
+-- Cast bar readiness describes the cooldown. The target arrow also checks
+-- the actual spell's usability, range and any active global cooldown.
 --
 --   ready    you have one and it is off cooldown
 --   waiting  you have one and it is not
@@ -39,16 +40,18 @@ local function Secret(value)
     return issecretvalue and issecretvalue(value)
 end
 
+-- C_SpellBook on WoW Forever; the global on older clients.
+local function Known(id)
+    local isKnown = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsSpellKnown
+    local ok, known = pcall(isKnown, id)
+    return ok and not Secret(known) and known == true
+end
+
 function Interrupt.Spell()
     local _, class = UnitClass("player")
     if cachedFor == class and cached ~= nil then return cached or nil end
     cachedFor, cached = class, false
-    -- C_SpellBook on WoW Forever; the global on older clients.
     local IsKnown = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsSpellKnown
-    local function Known(id)
-        local ok, known = pcall(IsKnown, id)
-        return ok and not Secret(known) and known
-    end
     local override = Interrupt.override
     if override and override > 0 then
         -- An unknown explicit choice must not silently use a different spell.
@@ -65,6 +68,7 @@ local watcher = CreateFrame("Frame")
 watcher:SetScript("OnEvent", function()
     cached, cachedFor = nil, nil
     if host.CastBar then host.CastBar.RefreshInterrupts() end
+    Interrupt.RefreshArrow()
 end)
 for _, event in ipairs({ "LEARNED_SPELL_IN_SKILL_LINE", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_ENTERING_WORLD" }) do
     pcall(watcher.RegisterEvent, watcher, event)
@@ -134,3 +138,112 @@ function Interrupt.PaintFill(fill, notInterruptible, never, other)
         texture:SetVertexColor((notInterruptible and never or other):GetRGBA())
     end
 end
+
+
+-- The target arrow uses a stricter check than the cast bar. Every check
+-- must succeed before claiming that the player's interrupt is ready.
+local function PlainResult(fn, ...)
+    if not fn then return nil end
+    local ok, result = pcall(fn, ...)
+    if ok and not Secret(result) then return result end
+end
+
+local function OffCooldown(id)
+    local info = PlainResult(C_Spell.GetSpellCooldown, id)
+    if type(info) ~= "table" then return false end
+    if Secret(info.isEnabled) or info.isEnabled == false then return false end
+    local active = info.isActive
+    if not Secret(active) and active == true then return false end
+    local start, duration = info.startTime, info.duration
+    if not Secret(start) and not Secret(duration) and type(start) == "number" and type(duration) == "number" then
+        return start <= 0 or duration <= 0 or start + duration <= GetTime()
+    end
+    return not Secret(active) and active == false
+end
+
+local function CanUse(id, unit)
+    if PlainResult(C_Spell.IsSpellUsable, id) ~= true then return false end
+    local inRange = PlainResult(C_Spell.IsSpellInRange, id, unit)
+    return (inRange == true or inRange == 1) and OffCooldown(id)
+end
+
+function Interrupt.ReadySpell(unit)
+    if not C_Spell or PlainResult(UnitIsDeadOrGhost, "player") ~= false then return nil end
+    if UnitCanAttack and PlainResult(UnitCanAttack, "player", unit) ~= true then return nil end
+    local id = Interrupt.Spell()
+    if not id then return nil end
+    if CanUse(id, unit) then return id end
+    if Interrupt.override and Interrupt.override > 0 then return nil end
+
+    -- A warrior may know both interrupts, but only one is usable in the
+    -- current stance or with the equipped weapon.
+    local _, class = UnitClass("player")
+    for _, alternative in ipairs(SPELLS[class or ""] or {}) do
+        if alternative ~= id and Known(alternative) and CanUse(alternative, unit) then return alternative end
+    end
+end
+
+-- The arrow texture is already gold, so white preserves its normal color.
+local arrowGold = CreateColor(1, 1, 1, 1)
+local arrowReady = CreateColor(0.28, 1, 0.28, 1)
+local arrowWaiting = CreateColor(1, 0.48, 0.22, 1)
+
+function Interrupt.PaintArrow(arrow, notInterruptible, ready)
+    local secret = Secret(notInterruptible)
+    if secret and arrow.SetVertexColorFromBoolean then
+        arrow:SetVertexColorFromBoolean(notInterruptible, arrowGold, ready and arrowReady or arrowWaiting)
+    elseif not secret and notInterruptible == false then
+        arrow:SetVertexColor((ready and arrowReady or arrowWaiting):GetRGBA())
+    else
+        arrow:SetVertexColor(arrowGold:GetRGBA())
+    end
+end
+
+local tracked
+local arrowTicker = CreateFrame("Frame")
+arrowTicker:Hide()
+
+function Interrupt.RefreshArrow()
+    local plate = tracked
+    if not plate then return end
+    local flag
+    if plate:IsVisible() and plate.arrow:IsShown() and host.Units.IsUnit(plate.unit, "target") then
+        local name, _, _, _, endMs, _, _, notInterruptible = UnitCastingInfo("target")
+        if not Secret(name) and name == nil and UnitChannelInfo then
+            name, _, _, _, endMs, _, notInterruptible = UnitChannelInfo("target")
+        end
+        if (Secret(name) or name ~= nil)
+            and (Secret(endMs) or type(endMs) == "number" and endMs > GetTime() * 1000) then
+            flag = notInterruptible
+        end
+    end
+    local ready = false
+    if Secret(flag) or flag == false then
+        ready = Interrupt.ReadySpell("target") ~= nil
+    end
+    Interrupt.PaintArrow(plate.arrow, flag, ready)
+end
+
+function Interrupt.TrackArrow(plate, wanted)
+    if wanted then
+        if tracked and tracked ~= plate then Interrupt.PaintArrow(tracked.arrow) end
+        tracked = plate
+        arrowTicker:Show()
+        Interrupt.RefreshArrow()
+    else
+        if tracked == plate then
+            tracked = nil
+            arrowTicker:Hide()
+        end
+        Interrupt.PaintArrow(plate.arrow)
+    end
+end
+
+-- Range and ability usability can change without a spellcast event.
+local elapsed = 0
+arrowTicker:SetScript("OnUpdate", function(_, delta)
+    elapsed = elapsed + delta
+    if elapsed < 0.1 then return end
+    elapsed = 0
+    Interrupt.RefreshArrow()
+end)

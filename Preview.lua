@@ -21,11 +21,21 @@ local function Setting(key) return host:Get(key) end
 
 local SAMPLES = {
     { kind = "hostileNpc", name = "Defias Pillager", level = 18, health = 0.72,
-      cast = "Fireball", aggro = true },
-    { kind = "hostileNpc", name = "Gnoll Brute", level = 20, rank = "elite", health = 0.45,
-      target = true },
+      cast = "Fireball", castIcon = "Interface\\Icons\\Spell_Fire_FlameBolt", aggro = true, focus = true,
+      quest = true, power = 75, maxPower = 100, powerColor = { 0.22, 0.48, 0.8, 1 },
+      auras = { { icon = "Interface\\Icons\\Spell_Frost_FrostBolt02", count = 1, expires = 0, remaining = 8, filter = "auraOwnDebuffs" } } },
+    { kind = "hostileNpc", name = "Gnoll Brute", level = 20, rank = "elite", health = 0.18,
+      target = true, cast = "Heal", castIcon = "Interface\\Icons\\Spell_Holy_Heal",
+      raid = 8, power = 42, maxPower = 100, powerColor = { 1, 0.18, 0.18, 1 },
+      auras = {
+          { icon = "Interface\\Icons\\Spell_Frost_FrostBolt02", count = 1, expires = 0, remaining = 8, filter = "auraOwnDebuffs" },
+          { icon = "Interface\\Icons\\Spell_Fire_FlameBolt", count = 3, expires = 0, remaining = 15, filter = "auraOwnDebuffs" },
+          { icon = "Interface\\Icons\\Spell_Holy_PowerWordShield", count = 1, expires = 0, remaining = 25, filter = "auraOwnBuffs" },
+          { icon = "Interface\\Icons\\Spell_Shadow_MindShear", count = 1, expires = 0, remaining = 4, filter = "auraCrowdControl" },
+          { icon = "Interface\\Icons\\Spell_Holy_HolyProtection", count = 1, expires = 0, remaining = 20, filter = "auraEnemyBuffs" },
+      } },
     { kind = "friendlyPlayer", name = "Aldric Stone", firstName = "Aldric", level = 20, class = "PALADIN",
-      guild = "<Silver Hand>", health = 1, friendly = true },
+      guild = "<Silver Hand>", health = 1, friendly = true, power = 80, maxPower = 100, powerColor = { 0.22, 0.48, 0.8, 1 } },
 }
 
 local GAP = 18       -- between plates
@@ -80,37 +90,81 @@ local function Paint(ours, sample)
         { level = wants.level, rank = wants.rank })
     Plates.PaintName(ours, wants, name, Color(sample, wants), level,
         (wants.name and Setting("showGuild") == true) and sample.guild or nil)
-    Plates.Layout(ours, wants.bar)
+    local auras = {}
+    if Setting("targetAuras") ~= false and (sample.target or (Setting("auraAllEnemies") == true and not sample.friendly)) then
+        for _, aura in ipairs(sample.auras or {}) do
+            if Setting(aura.filter) == true and #auras < (tonumber(Setting("auraLimit")) or 12) then
+                auras[#auras + 1] = aura
+            end
+        end
+    end
+    host.Auras.Set(ours, auras, true)
 
     ours.health:SetShown(wants.bar)
     ours.health:SetValue(sample.health, 1)
     ours.health:SetFillColor(HealthColor(sample, wants))
+    host.Indicators.PaintHealth(ours, sample.health * 100, math.floor(sample.health * 800), 800, not sample.friendly)
+    host.Indicators.PaintMarkers(ours, sample.raid, sample.quest)
+    host.Indicators.PaintPower(ours, sample.target, sample.power, sample.maxPower, sample.powerColor)
+    ours.focus:SetShown(wants.bar and sample.focus and not sample.target and Setting("focusMark") ~= false or false)
+    Plates.Layout(ours, wants.bar)
     ours.aggro:SetShown((wants.bar and sample.aggro and Setting("aggroMark") ~= false) and true or false)
 
     local cast = ours.cast
     if cast then
         local casting = sample.cast and Setting("castBar") ~= false
         cast:SetShown(casting and true or false)
+        cast.spellIcon:SetShown(casting and Setting("castIcon") ~= false and true or false)
+        cast.remaining:SetShown(casting and Setting("castRemaining") ~= false and true or false)
         if casting then
+            cast.spellIcon:SetTexture(sample.castIcon)
+            cast.remaining:SetText("1.4s")
             cast.fill:SetMinMaxValues(0, 1)
             cast.fill:SetValue(0.6)
             cast:SetText(Setting("castSpellName") ~= false and sample.cast or "")
-            local c = CastColor()
+            local c = sample.target and host.Interrupt.COLORS.now or CastColor()
             cast.fill:GetStatusBarTexture():SetVertexColor(c[1], c[2], c[3], 1)
         end
     end
 
     Plates.PaintTarget(ours, sample.target or false, true, wants.bar)
+    if sample.target and Setting("targetInterruptArrow") ~= false then
+        host.Interrupt.PaintArrow(ours.arrow, false, true)
+    else
+        host.Interrupt.PaintArrow(ours.arrow)
+    end
 end
 
 -- How far a painted plate reaches above and below the bottom of its own
 -- frame, before its scale.
 local function Reach(ours)
     local up = ours:GetHeight()
+    if ours.auras:IsShown() then up = up + ours.auras:GetHeight() + 3 end
     if ours.arrow:IsShown() then up = up + ours.arrow:GetHeight() + 5 end
     local down = (ours.cast and ours.cast:IsShown()) and (ours.cast:GetHeight() + 2) or 0
+    if ours.cast:IsShown() and ours.cast.spellIcon:IsShown() then
+        down = down + math.max(0, (ours.cast.spellIcon:GetHeight() - ours.cast:GetHeight()) / 2)
+    end
+    if ours.power:IsShown() then down = down + ours.power:GetHeight() + 2 end
     if ours.aggro:IsShown() then down = math.max(down, 4) end
+    if ours.focus:IsShown() then down = math.max(down, 6) end
+    for _, icon in ipairs({ ours.raidIcon, ours.questIcon }) do
+        if icon:IsShown() then
+            down = math.max(down, (icon:GetHeight() - ours.health:GetHeight()) / 2)
+        end
+    end
     return up, down
+end
+
+local function Sides(ours)
+    local left, right = 0, 0
+    if ours.raidIcon:IsShown() then left = ours.raidIcon:GetWidth() + 4 end
+    if ours.questIcon:IsShown() then right = ours.questIcon:GetWidth() + 4 end
+    if ours.cast:IsShown() and ours.cast.spellIcon:IsShown() then
+        left = math.max(left, ours.cast.spellIcon:GetWidth() + 3)
+    end
+    if ours.focus:IsShown() then left, right = math.max(left, 6), math.max(right, 6) end
+    return left, right
 end
 
 function Preview.Update()
@@ -128,7 +182,8 @@ function Preview.Update()
             local scale = ours:GetScale()
             local u, d = Reach(ours)
             shown[#shown + 1] = ours
-            total = total + ours:GetWidth() * scale
+            local left, right = Sides(ours)
+            total = total + (ours:GetWidth() + left + right) * scale
             up, down = math.max(up, u * scale), math.max(down, d * scale)
         end
     end
@@ -149,9 +204,10 @@ function Preview.Update()
     for _, ours in ipairs(shown) do
         local scale = ours:GetScale()
         local w = ours:GetWidth() * scale
+        local left, right = Sides(ours)
         ours:ClearAllPoints()
-        ours:SetPoint("BOTTOM", holder, "BOTTOMLEFT", (x + w / 2) / scale, base / scale)
-        x = x + w + GAP
+        ours:SetPoint("BOTTOM", holder, "BOTTOMLEFT", (x + w / 2) / scale + left, base / scale)
+        x = x + w + (left + right) * scale + GAP
     end
 end
 

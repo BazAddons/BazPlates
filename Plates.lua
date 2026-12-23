@@ -185,8 +185,19 @@ local function Build(parent)
     -- how far out it sits so the edges stay parallel.
     plate.mark = Ring(plate, 2, Skin.colors.gold)
     plate.aggro = Ring(plate, 4, { 0.85, 0.12, 0.10, 1 })
+    plate.focus = Ring(plate, 6, { 0.3, 0.72, 1, 1 })
+    host.Indicators.Build(plate)
     plate.health:SetFrameLevel(plate:GetFrameLevel() + 2)
-    plate.arrow = Arrow(plate)
+    host.Auras.Build(plate)
+    -- Blizzard requires this template on frames anchored to an aura group.
+    -- Let the engine place the arrow without reading the group's dimensions.
+    if host.Auras.SupportsTargetRow() then
+        plate.arrowAnchor = CreateFrame("Frame", nil, plate, "DisableUntrustedLayoutScriptsTemplate")
+        plate.arrow = Arrow(plate.arrowAnchor)
+        plate.arrow:SetAllPoints(plate.arrowAnchor)
+    else
+        plate.arrow = Arrow(plate)
+    end
 
     return plate
 end
@@ -202,7 +213,11 @@ local function Acquire(nameplate)
 end
 
 local function HidePlate(ours)
+    host.Interrupt.TrackArrow(ours, false)
     if host.CastBar then host.CastBar.Stop(ours) end
+    host.Auras.Clear(ours)
+    host.Indicators.Clear(ours)
+    ours.focus:Hide()
     ours:Hide()
 end
 
@@ -235,10 +250,17 @@ function Plates:UpdateHealth(ours)
     if not (unit and UnitExists(unit)) then return end
     local wants = Wants(unit)
     ours.health:SetShown(wants.bar)
-    if not wants.bar then ours.aggro:Hide() return end
+    if not wants.bar then
+        ours.aggro:Hide()
+        ours.healthValue:Hide()
+        ours.execute:Hide()
+        return
+    end
 
     -- Value and maximum straight to the bar: health can be secret.
-    ours.health:SetValue(UnitHealth(unit), UnitHealthMax(unit))
+    local value, maximum = UnitHealth(unit), UnitHealthMax(unit)
+    ours.health:SetValue(value, maximum)
+    host.Indicators.UpdateHealth(ours, value, maximum)
     ours.aggro:SetShown(HasAggro(unit) == true)
     ours.health:SetFillColor(ThreatColor(unit) or Units.Color(unit, { classColor = wants.classColor, reaction = true }))
 end
@@ -282,6 +304,26 @@ function Plates:UpdateTarget(ours)
     local unit = ours and ours.unit
     local isTarget = unit and Units.IsUnit(unit, "target") or false
     Plates.PaintTarget(ours, isTarget, UnitExists("target") and true or false, unit and host:UnitWants(unit, "showBar"))
+    host.Interrupt.TrackArrow(ours, isTarget and ours.arrow:IsShown() and Setting("targetInterruptArrow") ~= false)
+    self:UpdateAuras(ours, isTarget)
+    self:UpdateFocus(ours)
+    host.Indicators.UpdatePower(ours, isTarget)
+end
+
+function Plates:UpdateFocus(ours)
+    ours.focus:SetShown(Setting("focusMark") ~= false and ours.health:IsShown()
+        and ours.unit and Units.IsUnit(ours.unit, "focus") and not Units.IsUnit(ours.unit, "target") or false)
+end
+
+function Plates:UpdateAuras(ours, isTarget)
+    if ours:IsShown() and host.Auras.ShouldShow(ours.unit, isTarget) then
+        if not (isTarget and host.Auras.UseTarget(ours)) then
+            host.Auras.Set(ours, host.Auras.Read(ours.unit, isTarget))
+        end
+    else
+        host.Auras.Clear(ours)
+    end
+    Plates.LayoutTop(ours, ours.health:IsShown())
 end
 
 -- The border, the arrow, and how the plate stands against the rest.
@@ -354,8 +396,6 @@ function Plates.Layout(ours, hasBar)
     local nameRoom = NAME_ROOM + (ours.guild:IsShown() and (tonumber(Setting("nameSize")) or 9) or 0)
     local chrome = ours.health:GetInset() * 2
 
-    if host.CastBar then host.CastBar.Layout(ours) end
-
     -- A kind without a bar is a name and nothing else, and the plate
     -- shrinks to fit it.
     ours.name:ClearAllPoints()
@@ -371,12 +411,20 @@ function Plates.Layout(ours, hasBar)
         ours.level:SetPoint("LEFT", ours.name, "RIGHT", 3, 0)
     end
 
-    -- The arrow sits on whatever is topmost.
+    host.Indicators.Layout(ours, hasBar)
+    if host.CastBar then host.CastBar.Layout(ours) end
+    Plates.LayoutTop(ours, hasBar)
+end
+
+function Plates.LayoutTop(ours, hasBar)
+    -- Place the arrow above the highest visible part of the plate.
     local size = tonumber(Setting("targetArrowSize")) or 20
     local top = (ours.guild:IsShown() and ours.guild) or (ours.name:IsShown() and ours.name) or (hasBar and ours.health) or ours
-    ours.arrow:SetSize(size, size)
-    ours.arrow:ClearAllPoints()
-    ours.arrow:SetPoint("BOTTOM", top, "TOP", 0, ARROW_GAP + ARROW_BOB)
+    top = host.Auras.Layout(ours, top)
+    local anchor = ours.arrowAnchor or ours.arrow
+    anchor:SetSize(size, size)
+    anchor:ClearAllPoints()
+    anchor:SetPoint("BOTTOM", top, "TOP", 0, ARROW_GAP + ARROW_BOB)
 end
 
 -- Size and every reading, for one plate.
@@ -398,6 +446,7 @@ function Plates:Apply(ours, targetChanged)
     ours:SetPoint("CENTER", ours:GetParent(), "CENTER", 0, (tonumber(Setting("offsetY")) or 0) + lift)
 
     self:UpdateHealth(ours)
+    host.Indicators.UpdateMarkers(ours)
     self:UpdateTarget(ours)
 end
 
@@ -457,18 +506,23 @@ local function ForUnit(fn)
 end
 
 function Plates:Initialize()
+    host.Auras.PrepareTarget()
     On("NAME_PLATE_UNIT_ADDED", function(_, unit) self:Added(unit) end)
     On("NAME_PLATE_UNIT_REMOVED", function(_, unit) self:Removed(unit) end)
 
     On({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
          "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_UPDATE",
-         "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" }, ForUnit(function(ours)
-        if host.CastBar then host.CastBar.Update(ours) end
-    end))
+         "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" }, function(_, unit)
+        local ours = self:Find(unit)
+        if ours and ours:IsShown() and host.CastBar then host.CastBar.Update(ours) end
+        if host.Units.IsUnit(unit, "target") then host.Interrupt.RefreshArrow() end
+    end)
     -- Your interrupt coming off cooldown recolors every cast on screen.
     On("SPELL_UPDATE_COOLDOWN", function()
         if host.CastBar then host.CastBar.RefreshInterrupts() end
+        host.Interrupt.RefreshArrow()
     end)
+    On("SPELL_UPDATE_USABLE", host.Interrupt.RefreshArrow)
 
     -- A creature that dies while its plate is up (the game may keep the
     -- plate for looting) loses it.
@@ -484,19 +538,56 @@ function Plates:Initialize()
             for _, plate in pairs(active) do self:UpdateHealth(plate) end
         end
     end)
-    On("UNIT_NAME_UPDATE", ForUnit(function(ours) self:UpdateName(ours) end))
+    On("UNIT_NAME_UPDATE", ForUnit(function(ours)
+        self:UpdateName(ours)
+        Plates.LayoutTop(ours, ours.health:IsShown())
+    end))
+    On("UNIT_AURA", function(_, unit)
+        local ours = self:Find(unit)
+        if ours and ours:IsShown() then
+            if host.Auras.IsManaged(ours) then return end
+            self:UpdateAuras(ours, Units.IsUnit(ours.unit, "target"))
+        elseif unit == "target" or Units.IsUnit(unit, "target") then
+            for _, plate in pairs(active) do
+                if plate:IsShown() and Units.IsUnit(plate.unit, "target") and not host.Auras.IsManaged(plate) then
+                    self:UpdateAuras(plate, true)
+                end
+            end
+        end
+    end)
     -- Either can move a unit to another kind, which may mean no plate.
     On({ "UNIT_FACTION", "UNIT_FLAGS" }, function(_, unit)
         local ours = self:Find(unit)
         if ours then self:Apply(ours) end
     end)
 
+    On("PLAYER_FOCUS_CHANGED", function()
+        for _, ours in pairs(active) do if ours:IsShown() then self:UpdateFocus(ours) end end
+    end)
+    On({ "RAID_TARGET_UPDATE", "QUEST_LOG_UPDATE" }, function()
+        for _, ours in pairs(active) do if ours:IsShown() then host.Indicators.UpdateMarkers(ours) end end
+    end)
+    On({ "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }, function(_, unit)
+        local ours = self:Find(unit)
+        if ours and ours:IsShown() then
+            host.Indicators.UpdatePower(ours, Units.IsUnit(ours.unit, "target"))
+        elseif unit == "target" then
+            for _, plate in pairs(active) do
+                if plate:IsShown() and Units.IsUnit(plate.unit, "target") then host.Indicators.UpdatePower(plate, true) end
+            end
+        end
+    end)
     On("PLAYER_TARGET_CHANGED", function()
         for _, ours in pairs(active) do self:Apply(ours, true) end
     end)
     On({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }, function()
         for _, ours in pairs(active) do
-            if Setting("combatOnly") == true then self:Apply(ours) else self:UpdateHealth(ours) end
+            if Setting("combatOnly") == true then
+                self:Apply(ours)
+            else
+                self:UpdateHealth(ours)
+                if ours:IsShown() then self:UpdateAuras(ours, Units.IsUnit(ours.unit, "target")) end
+            end
         end
     end)
 end
@@ -515,5 +606,6 @@ end)
 
 host:OnSettingChanged(function(key)
     if key == "interruptSpell" or key == "*" then host.Interrupt.SetOverride(Setting("interruptSpell")) end
+    if key == "*" or key == "targetAuras" or (key and key:match("^aura")) then host.Auras.PrepareTarget() end
     Plates:ApplyAll()
 end)
