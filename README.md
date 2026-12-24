@@ -11,11 +11,24 @@ Nameplates with a slim copper border, a cast bar that says whether you can inter
 - **Auras:** configurable player effects, enemy buffs and crowd control, countdowns, stacks and optional tracking across nearby enemies.
 - **Unit frame styles** let you enable class-colored health independently on each tab. Player, Target, and Party can switch between 3D models and 2D unit portraits.
 - **Raid frames** show one health bar per member, grouped by raid subgroup. Open `/bazplates raid` for four layouts and separate member and group spacing. Use `/bazplates raid test` while solo to preview all 40 bars.
-- **Party frames** show up to four other party members outside raids. Each has a 3D portrait, level, health and power. Hover for values. Use `/bazplates party` for settings or `/bazplates party test` to toggle four sample members while solo and out of combat. Drag the first unlocked frame or its grip to move or resize the stack.
-- **Target frame** mirrors the player frame by default. Select a target to show it and clear the target to hide it. Use `/bazplates target` to change the orientation, size, text and native frame visibility independently. The lock and unlock commands affect all unit frames.
+- **Party frames** show up to four other party members outside raids. Each has a 3D portrait, level, health and power. Hover for values. Use `/bazplates party` for settings or `/bazplates party test` to toggle four sample members while solo and out of combat. Shift-drag any member to move the stack while locked. Unlock to resize with the first grip.
+- **Target frame** mirrors the player frame by default. Select a target to show it and clear the target to hide it. Use `/bazplates target` to change the orientation, size, text and native frame visibility independently. Outside combat, Shift-drag any locked unit frame to move it without unlocking. Party and raid members move together.
 - **Player frame** shows a 3D portrait, the Forever level badge and resting animation, and colored health, power and cast bars. Health takes half the height by default. Power and casting each take a quarter. Hover over the frame to see health and power values. Use `/bazplates player` to adjust proportions, text visibility, the badge or the original frame. Drag the unlocked frame to move it or use its bottom-right grip to resize it. Use `/bazplates lock` and `/bazplates unlock` outside combat.
 - **Live preview:** sample plates at the top of the settings change as you move each setting.
 - **Focus:** mark your target with a border or a gold arrow, enlarge it, fade everything else, mark whatever is attacking you, color bars by threat, or show plates only in combat.
+
+## Set up your frames
+
+Open **Unit Frames** and choose **Player**, **Target**, **Party** or **Raid**. Use **Names and values** to switch between health totals and percentages. On Target, you can show who your target is attacking in the empty cast bar. A cast takes priority.
+
+- **Party** can grow up, down, left or right. **Raid** has optional group headings. Enable range fading to dim members the game confirms are out of range.
+- **Unit icons** controls role, leadership, disconnect, ready check, resurrection and raid symbols. The solo previews include all eight raid marks across the raid grid.
+- Right-click a player and choose **BazPlates role (only me)** or target them and use `/bazplates tank`, `/bazplates healer` or `/bazplates unmark`. Personal marks follow the player until reload. Use the game's role menu for shared changes.
+- Set a shared raid icon with the normal right-click menu. Try `/tm 8` for skull, `/tm 3` for diamond or `/tm 0` to clear the selected mark.
+
+## Nameplate settings
+
+Use **General** for visibility and size, **Text and bars** for readouts, **Targeting** for markers and threat, **Casts** for interrupts and **Auras** for effects. Under **Unit kinds**, choose **Use general settings** to remove one set of overrides.
 
 Open the settings with `/bazplates`, the minimap button or the addon compartment. Right-click the minimap button to switch back to the game's own nameplates.
 

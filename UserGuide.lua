@@ -13,37 +13,52 @@ host:RegisterUserGuide(host.name, {
                 "Click the minimap button to open settings too.",
                 "Right-click the minimap button to switch between BazPlates and the game's own nameplates.",
             } },
-            { type = "paragraph", text = "**General** holds the nameplate settings. **Unit kinds** lets each kind of unit choose its own. Select **Unit Frames** in the sidebar for the **Player**, **Target**, **Party** and **Raid** tabs." },
+            { type = "paragraph", text = "**General** controls visibility and dimensions. Use **Text and bars** for readouts, **Targeting** for markers and threat, **Casts** for interrupts, and **Auras** for effects. **Unit kinds** sets exceptions. Select **Unit Frames** in the sidebar for the **Player**, **Target**, **Party** and **Raid** tabs." },
             { type = "paragraph", text = "Each unit frame tab has its own **Class-colored health** option. Player, Target and Party also offer **Use 2D portraits**. Switch back to 3D to use your saved rotation." },
             { type = "note", style = "info", text = "How many plates you see, how far away, and whether friendly units get one at all are the game's own settings, under Options, Nameplates." },
+        } },
+
+        { title = "Reading unit frames", blocks = {
+            { type = "paragraph", text = "Choose current values, current and maximum, or percentages. By default the target and party show names until you hover. The status text replaces power when someone is dead, a ghost or offline. Hover a raid status to see the member name." },
+            { type = "paragraph", text = "A gold line marks your target in a party or raid. Under **Status and targeting** you can enable tooltips or dim group members who are out of range. Unknown distances keep full brightness." },
+            { type = "paragraph", text = "On Target, enable {setting:targetUnitTargetOfTarget} to see who your target is attacking. Casts always take priority. Enable {setting:targetUnitCastTime} to see the time left." },
+            { type = "paragraph", text = "Set {setting:partyUnitDirection} to arrange members above, below or beside the first frame. For a tighter raid grid turn off {setting:raidUnitHeadings}." },
+        } },
+
+        { title = "Roles and raid marks", blocks = {
+            { type = "lead", text = "Under **Unit icons** choose which symbols to show on each frame. Use Party or Raid test mode to see them while solo." },
+            { type = "paragraph", text = "Right-click a player and choose **BazPlates role (only me)** to mark a tank or healer until reload. Choose **Use game role** to clear it. With a player targeted you can also type **/bazplates tank**, **/bazplates healer** or **/bazplates unmark**." },
+            { type = "paragraph", text = "Use the standard role menu for shared assignments when the game allows it. Leader and assistant icons follow the group roster. A disconnected member has a separate icon." },
+            { type = "paragraph", text = "Use the normal right-click raid target menu, or target a unit and type **/tm** followed by a number. 1 star, 2 circle, 3 diamond, 4 triangle, 5 moon, 6 square, 7 cross, 8 skull. **/tm 0** clears the mark. Group permissions apply." },
+            { type = "paragraph", text = "Ready check results stay visible for five seconds. A resurrection icon appears while someone is being revived." },
         } },
 
         { title = "Player frame", blocks = {
             { type = "paragraph", text = "Your 3D portrait sits beside your health, power and current spell. The bottom row stays empty between casts. Channels drain as the spell runs." },
             { type = "paragraph", text = "Open **Unit Frames** → **Player** with **/bazplates player**. Uncheck {setting:playerHideDefault} to keep the game's frame visible too. Turning off {setting:playerFrame} restores the original frame." },
             { type = "paragraph", text = "Your level appears on the Forever leather badge. Choose a copper rim under {setting:playerBadge} or hide the level. The {setting:playerResting} option shows moving Zs above your portrait when you are resting outside combat." },
-            { type = "paragraph", text = "When unlocked, drag the frame to move it. Drag the gold handle at the bottom right to adjust width and height. Left-click to target yourself or right-click for your character menu." },
+            { type = "paragraph", text = "Shift-drag to move even when locked. Unlock to resize. Drag the gold handle at the bottom right to adjust width and height. Left-click to target yourself or right-click for your character menu." },
             { type = "paragraph", text = "Use {setting:playerLocked} or **/bazplates lock** to hide the handle and prevent dragging. Use **/bazplates unlock** to move it again. Changes during combat take effect afterward." },
             { type = "paragraph", text = "{setting:playerScale} changes the whole frame, including its text. Use {setting:resetPlayerSize} to restore the original dimensions or {setting:resetPlayerPosition} to bring it back to its starting spot." },
             { type = "paragraph", text = "Under **Bar proportions**, health starts with two shares of the height, power and casting with one each. Adjust the shares or use {setting:resetPlayerProportions} to restore them." },
-            { type = "paragraph", text = "Hover over the player frame to see health and power values. Uncheck {setting:playerHealthHover} or {setting:playerPowerHover} to keep either visible. Under **Bar text**, choose the values to show and change the {setting:playerFont} and {setting:playerTextSize} for all three bars." },
+            { type = "paragraph", text = "The player frame shows your name until you hover to see health and power. Turn off {setting:playerNames} to hide your name. Uncheck {setting:playerHealthHover} or {setting:playerPowerHover} to keep either visible. Under **Names and values**, choose the values to show and change the {setting:playerFont} and {setting:playerTextSize} for all three bars." },
         } },
 
         { title = "Target frame", blocks = {
-            { type = "paragraph", text = "Select a target to show its portrait, level, health, power and current spell. Clear your target to hide the frame. Hover over it to see health and power values." },
-            { type = "paragraph", text = "Open **Unit Frames** → **Target** with **/bazplates target**. The portrait starts on the right. Uncheck **Mirror frame** to move it to the left. Drag the unlocked handle below the bars to resize. **/bazplates lock** and **/bazplates unlock** affect all unit frames." },
+            { type = "paragraph", text = "Select a target to show its portrait, level, health, power and current spell. Clear your target to hide the frame. The target's name switches to health values on hover. Use {setting:targetUnitNames} and {setting:targetUnitHealthHover} to change this independently of the player frame." },
+            { type = "paragraph", text = "Open **Unit Frames** → **Target** with **/bazplates target**. The portrait starts on the right. Uncheck **Mirror frame** to move it to the left. Shift-drag to move while locked. Unlock to resize using the handle below the bars. **/bazplates lock** and **/bazplates unlock** affect all unit frames." },
         } },
 
         { title = "Party frames", blocks = {
             { type = "paragraph", text = "Open **Unit Frames** > **Party** with **/bazplates party**. Up to four other members appear in a stack outside raids. Each portrait has a level badge, health and power. Hover to see values in place of the name." },
             { type = "paragraph", text = "While solo, toggle **Test mode** or type **/bazplates party test** to preview four members using your portrait. Layout changes carry over to your real party. Joining a group, entering combat or reloading ends the preview." },
-            { type = "paragraph", text = "Unlock the stack with **/bazplates unlock**. Drag the first member to move the group or use its handle to resize everyone. Use **/bazplates lock** to finish. Left-click a member to target them or right-click for their menu." },
-            { type = "paragraph", text = "Adjust {setting:partyUnitGap} under **Size and position** to space the frames vertically. Use {setting:partyUnitMirrored} to swap sides. To keep the original party frames too, uncheck {setting:partyUnitHideDefault}. Turning off {setting:partyUnitFrame} restores the original frames." },
+            { type = "paragraph", text = "Shift-drag any member to move the group while locked. Use **/bazplates unlock** to resize everyone with the first handle. Use **/bazplates lock** to finish. Left-click a member to target them or right-click for their menu." },
+            { type = "paragraph", text = "Adjust {setting:partyUnitGap} under **Size and position** to space the frames in the selected direction. Use {setting:partyUnitMirrored} to swap sides. To keep the original party frames too, uncheck {setting:partyUnitHideDefault}. Turning off {setting:partyUnitFrame} restores the original frames." },
         } },
 
         { title = "Raid frames", blocks = {
             { type = "paragraph", text = "Open **Unit Frames** > **Raid** with **/bazplates raid**. Each labeled group holds up to five health bars. Hover to see health values, left-click to target a member, or right-click for their menu." },
-            { type = "paragraph", text = "Use **/bazplates raid test** while solo to preview all eight groups. Drag any unlocked health bar to move the grid. Test mode ends when you join a group or enter combat." },
+            { type = "paragraph", text = "Use **/bazplates raid test** while solo to preview all eight groups. Shift-drag any health bar to move the grid even when locked. Test mode ends when you join a group or enter combat." },
             { type = "paragraph", text = "Choose **Balanced**, **Wide**, **Tall**, or **Rows** under {setting:raidUnitLayout}. Adjust {setting:raidUnitGap} and {setting:raidUnitGroupGap} separately. Each subgroup keeps its place when members leave." },
         } },
 
@@ -88,7 +103,7 @@ host:RegisterUserGuide(host.name, {
             } },
             { type = "paragraph", text = "Kinds are checked in that order, and the first that fits wins. So a mob somebody else has tagged counts as tapped, not hostile. Pets, guardians and totems count as NPCs on their owner's side." },
             { type = "paragraph", text = "Each kind has the same switches: {setting:friendlyNpc_showPlate}, {setting:friendlyNpc_showBar}, {setting:friendlyNpc_showName}, {setting:friendlyNpc_showLevel}, {setting:friendlyNpc_showRank} and {setting:friendlyNpc_classColor}. Class color is grayed out for NPCs, and the rare and elite mark for players." },
-            { type = "note", style = "warning", text = "A switch you have never touched follows the General page. Once you change it, that kind keeps its own answer, even if you change the General page later." },
+            { type = "note", style = "warning", text = "A switch you have never touched follows the General page. Choose **Use general settings** to clear just that group of overrides." },
             { type = "paragraph", text = "Turning a kind's {setting:friendlyNpc_showPlate} off hides the game's plate for it too. It can only take plates away: a unit the game gives no plate never gets one." },
         } },
 
@@ -128,7 +143,7 @@ host:RegisterUserGuide(host.name, {
         } },
 
         { title = "Auras", blocks = {
-            { type = "lead", text = "Choose the effects you want to see in the Auras group of General. Icons sit above the unit's name, and the target arrow rises to make room." },
+            { type = "lead", text = "Choose the effects you want to see in the Auras tab. Icons sit above the unit's name, and the target arrow rises to make room." },
             { type = "list", items = {
                 "{setting:targetAuras} turns the aura display on or off. {setting:auraAllEnemies} also tracks effects on nearby enemy and neutral units.",
                 "{setting:auraOwnDebuffs} and {setting:auraOwnBuffs} track harmful and helpful effects you or your pet apply.",

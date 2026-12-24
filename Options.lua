@@ -4,8 +4,14 @@
 ---------------------------------------------------------------------------
 local host = BazPlates
 
-local INTRO = "Nameplates with a slim copper border. Choose what each plate shows, how big it is, and how the plates you are not looking at step back. "
-    .. "The Unit kinds page lets friendly NPCs, hostile players and the rest each have their own."
+local INTRO = "Choose which nameplates to replace. Use Unit kinds for exceptions and Unit Frames for your character, target and group."
+local tabs = {
+    { "General", "General", { target=true, focus=true, markers=true, cast=true, auras=true, text=true, bars=true }, INTRO },
+    { "Display", "Text and bars", { text=true, bars=true }, "Set name, level, health and power details for nameplates." },
+    { "Targeting", "Targeting", { target=true, focus=true, markers=true }, "Highlight your target, track threat and position markers." },
+    { "Casts", "Casts", { cast=true }, "Customize spell names, cast timers and interrupt cues." },
+    { "Auras", "Auras", { auras=true }, "Choose which effects appear above nameplates and how many to show." },
+}
 
 function host:RegisterBlizzardSettings()
     if self.settingsRegistered then return end
@@ -13,17 +19,26 @@ function host:RegisterBlizzardSettings()
     self:RegisterOptionsTable(self.name, { name = "BazPlates", type = "group", args = {} })
     self:AddToSettings(self.name, "BazPlates")
 
-    local general = self.name .. "-General"
-    self:RegisterOptionsTable(general, function()
-        return self:BuildOptionsTableFromSpec(self.name, { name = "General", headers = true, intro = INTRO })
-    end)
-    self:AddToSettings(general, "General", self.name, 1)
+    for i, tab in ipairs(tabs) do
+        local id, label, sections, intro = self.name .. "-" .. tab[1], tab[2], tab[3], tab[4]
+        local opts = { name = label, headers = true, intro = intro }
+        if i == 1 then
+            opts.skip = sections
+        else
+            sections.preview = true
+            opts.only = sections
+        end
+        self:RegisterOptionsTable(id, function()
+            return self:BuildOptionsTableFromSpec(self.name, opts)
+        end)
+        self:AddToSettings(id, label, self.name, i)
+    end
 
     local kinds = self.name .. "-Kinds"
     self:RegisterOptionsTable(kinds, function()
         return self:BuildOptionsTableFromSpec(kinds, { name = "Unit kinds", headers = true, intro = self.KINDS_INTRO })
     end)
-    self:AddToSettings(kinds, "Unit kinds", self.name, 2)
+    self:AddToSettings(kinds, "Unit kinds", self.name, #tabs + 1)
 
     local frames = self.name .. "-Frames"
     self:RegisterOptionsTable(frames, { name = "Unit Frames", type = "group", args = {} })
@@ -31,25 +46,25 @@ function host:RegisterBlizzardSettings()
     local player = self.name .. "-Player"
     self:RegisterOptionsTable(player, function()
         return self:BuildOptionsTableFromSpec(player, { name = "Player", headers = true,
-            intro = "Unlock the player frame to move it. Drag the handle below the bars to change width and height. Changes during combat apply afterward." })
+            intro = "Shift-drag to move even when locked. Unlock to resize with the handle below the bars. Changes during combat apply afterward." })
     end)
     self:AddToSettings(player, "Player", frames, 1)
     local target = self.name .. "-Target"
     self:RegisterOptionsTable(target, function()
         return self:BuildOptionsTableFromSpec(target, { name = "Target", headers = true,
-            intro = "Select a target to see the frame. Drag the unlocked frame to move it or use the handle below the bars to resize it. Changes during combat apply afterward." })
+            intro = "Select a target to see the frame. Shift-drag to move even when locked. Unlock to resize. Changes during combat apply afterward." })
     end)
     self:AddToSettings(target, "Target", frames, 2)
     local party = self.name .. "-Party"
     self:RegisterOptionsTable(party, function()
         return self:BuildOptionsTableFromSpec(party, { name = "Party", headers = true,
-            intro = "Use Test mode while solo to preview four party members. Unlock and drag the first member to move the group. Its handle resizes all four frames. Changes during combat apply afterward." })
+            intro = "Use Test mode while solo to preview four party members. Shift-drag any member to move the group even when locked. Unlock to resize using the first handle. Changes during combat apply afterward." })
     end)
     self:AddToSettings(party, "Party", frames, 3)
     local raid = self.name .. "-Raid"
     self:RegisterOptionsTable(raid, function()
         return self:BuildOptionsTableFromSpec(raid, { name = "Raid", headers = true,
-            intro = "Use Test mode while solo to see the full grid. Drag any unlocked health bar to move the grid. Changes during combat apply afterward." })
+            intro = "Use Test mode while solo to see the full grid. Shift-drag any health bar to move the grid even when locked. Changes during combat apply afterward." })
     end)
     self:AddToSettings(raid, "Raid", frames, 4)
 end

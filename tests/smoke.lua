@@ -11,9 +11,25 @@ check(SlashCmdList.BAZPLATES, "slash command registered")
 check(host._userGuides and host._userGuides.BazPlates and #host._userGuides.BazPlates.pages >= 5, "user manual written")
 check(#host:UserGuideProblems(host.name) == 0, "every setting the manual names exists")
 
--- Both settings pages build.
+-- Every nameplate control must belong to exactly one tab (except the shared preview).
 local general = host._optionsTables["BazPlates-General"].func()
 check(general.args.width and general.args.width.live and general.args.launcherMode, "general page")
+local covered = {}
+for _, tab in ipairs({"General", "Display", "Targeting", "Casts", "Auras"}) do
+    local view = host._optionsTables["BazPlates-"..tab].func()
+    check(view.pinned and view.pinned.preview, tab .. " live preview")
+    for key in pairs(view.args) do
+        if key:sub(1,1) ~= "_" then
+            check(not covered[key], "duplicate setting " .. key)
+            covered[key] = tab
+        end
+    end
+end
+for _, entry in ipairs(host.settingsSpec.entries) do
+    if not entry.pinned and entry.type ~= "note" then check(covered[entry.key], "missing " .. entry.key) end
+end
+check(covered.targetArrow == "Targeting" and covered.castBar == "Casts"
+    and covered.targetAuras == "Auras" and covered.healthText == "Display", "nameplate tab routing")
 local kinds = host._optionsTables["BazPlates-Kinds"].func()
 check(kinds.args.friendlyNpc_showBar and kinds.args.hostilePlayer_classColor, "unit kinds page")
 
@@ -51,6 +67,9 @@ check(host:KindValue("friendlyNpc", "showBar") == true, "untouched kind follows 
 check(host.defaults.kinds == nil, "kinds kept out of the defaults")
 host:SetKindValue("friendlyPlayer", "showPlate", false)
 check(not friend:IsShown() and not TestNamePlates.nameplate2.UnitFrame:IsShown(), "kind switched off shows nothing")
+host:SetKindValue("friendlyNpc", "showBar", false)
+kinds.args.friendlyPlayer_inherit.func()
+check(friend:IsShown() and friend.health:IsShown() and not host:KindValue("friendlyNpc","showBar"), "reset one kind")
 host:ResetSettings()
 check(friend:IsShown() and friend.health:IsShown(), "reset brings kinds back")
 

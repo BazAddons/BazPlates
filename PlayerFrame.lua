@@ -2,6 +2,7 @@
 -- Player, target and party share the same unit button and frame art.
 local _, private = ...
 local host, AfterCombat = BazPlates, private.BazHost.AfterCombat
+local D = private.UnitDetails
 local INSET = 4
 local BADGE_X, BADGE_Y = 12, 10
 local REST_SIZE, REST_Y = 30, 7
@@ -79,11 +80,68 @@ function private.ColorUnitHealth(bar, enabled, unit, sampleIndex)
     local color = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if bar.classTint == color then return end
     bar.classTint = color
-    -- The native Forever fill is green. Only desaturate it for class tints.
-    bar:SetStatusBarDesaturated(color ~= nil)
-    if color then bar:SetStatusBarColor(color.r, color.g, color.b)
-    else bar:SetStatusBarColor(1, 1, 1) end
+    if color then
+        if bar.fillName then
+            host.BazSkin.ApplyBarTexture(bar)
+            bar.fillName = nil
+        end
+        bar:SetStatusBarColor(color.r, color.g, color.b)
+    else
+        SetFill(bar, PLAYER_BAR .. "Health")
+    end
 end
+
+-- Follow the native fill region so reverse fill, clipping
+-- and restricted health/power values stay under the status bar's control.
+local green = {r=.22, g=.88, b=.26}
+local mana = {r=.12, g=.41, b=1}
+local rage = {r=1, g=.16, b=.12}
+local function Flow(bar, tint, power, enabled)
+    if not enabled then
+        if bar.flow and bar.flow:IsShown() then
+            bar.flowLoop:Stop()
+            bar.flow:Hide()
+            bar.flowTint = nil
+        end
+        return
+    end
+    local fill = bar:GetStatusBarTexture()
+    if not fill then return end
+    if not bar.flow then
+        local tex = bar:CreateTexture(nil, "ARTWORK", nil, 5)
+        tex:SetTexture("Interface\\AddOns\\BazPlates\\Media\\Flow.tga", "CLAMP", "CLAMP", "LINEAR")
+        tex:SetAlpha(power and .64 or .88)
+        local loop = bar:CreateAnimationGroup()
+        loop:SetLooping("REPEAT")
+        local flip = loop:CreateAnimation("FlipBook")
+        flip:SetTarget(tex)
+        flip:SetDuration(power and 10 or 8)
+        flip:SetFlipBookRows(16)
+        flip:SetFlipBookColumns(8)
+        flip:SetFlipBookFrames(128)
+        flip:SetFlipBookFrameWidth(0)
+        flip:SetFlipBookFrameHeight(0)
+        bar.flow, bar.flowLoop = tex, loop
+    end
+    if bar.flowAnchor ~= fill then
+        bar.flowAnchor = fill
+        bar.flow:ClearAllPoints()
+        bar.flow:SetAllPoints(fill)
+    end
+    if bar.flowTint ~= tint then
+        bar.flow:SetVertexColor(tint.r, tint.g, tint.b)
+        bar.flowTint = tint
+        bar.flow:Show()
+        bar.flowLoop:Play()
+    end
+end
+
+host:AddCommand("flow", "toggle animated player and target fills", function()
+    local enabled = not (host:Get("playerFlow") and host:Get("targetUnitFlow"))
+    host:Set("playerFlow", enabled)
+    host:Set("targetUnitFlow", enabled)
+    host:Print(enabled and "Animated fills on." or "Animated fills off.")
+end)
 
 local rotationCommands = {}
 local liveParty, testParty, testLayouts = {}, {}, {}
@@ -174,6 +232,56 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         model:SetViewTranslation(frame.mirrored and model:GetWidth() * .38 or 0, 0)
     end
 
+    -- A fixed metal setting and a 64-frame additive Blender pass.
+    local function MageTick(self, elapsed)
+        self.time = (self.time + elapsed) % 4
+        local cell = math.floor(self.time * 16)
+        if self.cell == cell then return end
+        self.cell = cell
+        local u, v = cell % 8 / 8, math.floor(cell / 8) / 8
+        self.light:SetTexCoord(self.reverse and u + .125 or u, self.reverse and u or u + .125, v, v + .125)
+    end
+
+    local function PlaceMage(self, width, height)
+        local m = self.mage
+        local scale = .8 * math.min(height, width * .38) / 830
+        local reverse = self.mirrored
+        local corner = reverse and "TOPRIGHT" or "TOPLEFT"
+        m.reverse = reverse
+        m:ClearAllPoints()
+        m:SetSize(1774 * scale, 887 * scale)
+        m:SetPoint(corner, self, corner, (reverse and 306 or -306) * scale, 365 * scale)
+        local u = 1774/2048
+        m.base:SetTexCoord(reverse and u or 0, reverse and 0 or u, 0, 887/1024)
+        m.light:ClearAllPoints()
+        m.light:SetPoint(corner, m, corner, 0, 160 * scale)
+        m.light:SetSize(1024 * scale, 1024 * scale)
+        m.cell = -1
+        MageTick(m, 0)
+    end
+
+    if isPlayer then
+        host:AddCommand("mage", "toggle animated Mage flair on the player frame", function()
+            if not frame or not frame:IsShown() or not Get("Frame") then
+                host:Print("Enable the BazPlates player frame first.")
+                return
+            end
+            local m = frame.mage
+            if m:IsShown() then
+                m:Hide()
+                host:Print("Mage flair off.")
+                return
+            end
+            if not m.loaded then
+                m.base:SetTexture("Interface\\AddOns\\BazPlates\\Media\\MageBase.blp", "CLAMP", "CLAMP", "TRILINEAR")
+                m.light:SetTexture("Interface\\AddOns\\BazPlates\\Media\\MageRunes.tga", "CLAMP", "CLAMP", "LINEAR")
+                m.loaded = true
+            end
+            m:Show()
+            host:Print("Mage flair on for this session.")
+        end)
+    end
+
     local function Layout(self, width, height)
         if index == 1 and self.sizing and not InCombatLockdown() then
             for i = 2, #partyFrames do partyFrames[i]:SetSize(width, height) end
@@ -181,6 +289,20 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         local side = height - INSET * 2
         self.portrait:SetSize(side, side)
         CenterPortrait(self.portrait)
+        if self.mage then PlaceMage(self, width, height) end
+        if self.dragon then
+            -- Anchor the claws, leaving extra space outside the rim for the wing.
+            local h = math.min(height, width * .38)
+            local outer = self.mirrored and "TOPRIGHT" or "TOPLEFT"
+            local function place(texture, x, y, span)
+                local scale = h / span
+                texture:ClearAllPoints()
+                texture:SetSize(1774 * scale, 887 * scale)
+                texture:SetPoint(outer, self, outer, (self.mirrored and 1 or -1) * x * scale, y * scale)
+            end
+            place(self.dragon, 420, 400, 887)
+            place(self.wingedDragon, 720, 510, 690)
+        end
         local health, power, cast = Get("HealthWeight"), Get("PowerWeight"), index and 0 or Get("CastWeight")
         local share = side / (health + power + cast)
         local font = host:FontPath(Get("Font")) or STANDARD_TEXT_FONT
@@ -189,6 +311,17 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         SizeBar(self.power, power * share, font, size)
         if self.cast then SizeBar(self.cast, cast * share, font, size) end
         if self.memberName then self.memberName:SetFont(font, self.health.textSize, "OUTLINE") end
+        if self.idle then self.idle:SetFont(font, self.cast.textSize, "OUTLINE") end
+        if self.cast then
+            self.cast.time:SetFont(font, self.cast.textSize, "OUTLINE")
+            self.cast.label:ClearAllPoints()
+            self.cast.label:SetPoint("LEFT", self.cast.row, "LEFT", 5, 0)
+            self.cast.label:SetPoint("RIGHT", self.cast.row, "RIGHT", Get("CastTime") and -38 or -5, 0)
+        end
+        if self.sizing or (index and partyFrames[1] and partyFrames[1].sizing) then
+            if sample then D.Refresh(self, nil, index)
+            elseif UnitExists(unit) then D.Refresh(self, unit) end
+        end
         if follower then return end
         -- Fit the visible strokes inside the bottom row while keeping the
         -- draggable area at least 20 units wide and tall.
@@ -241,7 +374,53 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         game:SetFrameLevel(button:GetFrameLevel() + 3)
     end
 
+    local previewDragon
+    local function UpdateDragon()
+        if not isTarget then return end
+        local rank = previewDragon or UnitClassification(unit)
+        if issecretvalue and issecretvalue(rank) then rank = nil end
+        frame.dragon:SetDesaturated(rank == "rare")
+        frame.dragon:SetShown(rank == "rare" or rank == "elite")
+        frame.wingedDragon:SetDesaturated(rank == "rareelite")
+        frame.wingedDragon:SetShown(rank == "rareelite" or rank == "worldboss")
+    end
+
+    if isTarget then
+        host:AddCommand("dragon", "preview elite, rare, rareelite, boss or off", function(arg)
+            local rank = arg:lower():gsub("[%s%-]", "")
+            if rank == "" then rank = previewDragon and "off" or "elite" end
+            if rank == "boss" then rank = "worldboss" end
+            if rank == "off" then
+                previewDragon = nil
+                if frame and UnitExists(unit) then UpdateDragon() end
+                host:Print("Dragon preview off. Using target classification.")
+                return
+            end
+            if rank ~= "elite" and rank ~= "rare" and rank ~= "rareelite" and rank ~= "worldboss" then
+                host:Print("Use /bazplates dragon elite, rare, rareelite, boss or off.")
+                return
+            end
+            if not frame or not Get("Frame") or not frame:IsShown() or not UnitExists(unit) then
+                host:Print("Select a target with the BazPlates target frame enabled.")
+                return
+            end
+            previewDragon = rank
+            UpdateDragon()
+            host:Print("Previewing " .. rank .. " until you change targets.")
+        end)
+    end
+
     local function AddIndicators(button)
+        if isTarget then
+            local function dragon(name)
+                local texture = button.bazGame:CreateTexture(nil, "OVERLAY", nil, 6)
+                texture:SetTexture("Interface\\AddOns\\BazPlates\\Media\\" .. name .. ".blp", "CLAMP", "CLAMP", "TRILINEAR")
+                texture:Hide()
+                return texture
+            end
+            button.dragon = dragon("EliteDragon")
+            button.wingedDragon = dragon("WingedDragon")
+        end
         local badge = CreateFrame("Frame", nil, button.bazGame)
         badge.ring = badge:CreateTexture(nil, "ARTWORK")
         badge.ring:SetAllPoints(badge)
@@ -252,6 +431,16 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         badge.number:SetTextColor(1, 1, 1)
         button.badge = badge
         if not isPlayer then return end
+
+        local mage = CreateFrame("Frame", nil, button.bazGame)
+        mage:Hide()
+        mage.time = 0
+        mage.base = mage:CreateTexture(nil, "ARTWORK")
+        mage.base:SetAllPoints(mage)
+        mage.light = mage:CreateTexture(nil, "OVERLAY")
+        mage.light:SetBlendMode("ADD")
+        mage:SetScript("OnUpdate", MageTick)
+        button.mage = mage
 
         local rest = button.bazGame:CreateTexture(nil, "OVERLAY", nil, 1)
         -- Let the small Z meet the portrait while the rest float above the rim.
@@ -274,6 +463,12 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
     local function ApplyOrientation()
         local mirror = Get("Mirrored")
         frame.mirrored = mirror
+        if frame.dragon then
+            -- Exclude transparent padding on the power-of-two texture.
+            local u = 1774/2048
+            frame.dragon:SetTexCoord(mirror and u or 0, mirror and 0 or u, 0, 887/1024)
+            frame.wingedDragon:SetTexCoord(mirror and u or 0, mirror and 0 or u, 0, 887/1024)
+        end
         local outer, inner = mirror and "RIGHT" or "LEFT", mirror and "LEFT" or "RIGHT"
         local sign = mirror and -1 or 1
         local portrait, row = frame.portrait, frame.health.row
@@ -317,8 +512,17 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         local side = math.min(0, BADGE_X - radius)
         local below = math.min(0, BADGE_Y - radius)
         -- Clamp the stack as a unit so followers never pile up at the bottom.
-        if index == 1 then below = below - 3 * (frame:GetHeight() + Get("Gap")) end
-        frame:SetClampRectInsets(frame.mirrored and 0 or side, frame.mirrored and -side or 0, above, below)
+        local left, right = frame.mirrored and 0 or side, frame.mirrored and -side or 0
+        if index == 1 then
+            local gap, direction = Get("Gap"), Get("Direction")
+            local vertical = 3 * (frame:GetHeight() + gap)
+            local horizontal = 3 * (frame:GetWidth() + gap)
+            if direction == "up" then above = above + vertical
+            elseif direction == "left" then left = left - horizontal
+            elseif direction == "right" then right = right + horizontal
+            else below = below - vertical end
+        end
+        frame:SetClampRectInsets(left, right, above, below)
     end
 
     local function UpdateRest()
@@ -393,6 +597,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         if frame.use2D then
             -- Disable the round mask to fill the square portrait well.
             SetPortraitTexture(frame.flatPortrait, sample and "player" or unit, true)
+            if isTarget then frame.flatPortrait:SetTexCoord(1, 0, 0, 1) end
             return
         end
         -- A loaded model keeps its old portrait camera through SetScale.
@@ -409,14 +614,26 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
     local function SetResource(bar, current, maximum, mode)
         bar:SetMinMaxValues(0, maximum)
         bar:SetValue(current)
-        if mode == "off" then bar.label:SetText("")
-        elseif mode == "current" then bar.label:SetFormattedText("%.0f", current)
-        else bar.label:SetFormattedText("%.0f / %.0f", current, maximum) end
+        D.Values(bar.label, mode, current, maximum, unit, bar == frame.power)
+    end
+
+    local function UpdateStatus()
+        local status
+        if not sample and Get("Status") then status = D.Status(unit) end
+        if status then frame.power.label:SetText(status) end
+        frame.power.label:SetShown(status ~= nil or
+            (Get("PowerText") ~= "off" and (frame.hovered or not Get("PowerHover"))))
+        if frame.status and not status and not sample then
+            D.Values(frame.power.label, Get("PowerText"), UnitPower(unit), UnitPowerMax(unit), unit, true)
+        end
+        frame.status = status
     end
 
     local function UpdateHealth()
         private.ColorUnitHealth(frame.health, Get("ClassColor"), unit)
+        if isTarget or isPlayer then Flow(frame.health, frame.health.classTint or green, false, Get("Flow")) end
         SetResource(frame.health, UnitHealth(unit), UnitHealthMax(unit), Get("HealthText"))
+        UpdateStatus()
     end
 
     local function UpdatePower()
@@ -433,25 +650,53 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         else
             SetFill(frame.power, PLAYER_BAR .. "Mana")
         end
+        if isTarget or isPlayer then
+            local tint = token == "MANA" and mana or (color and color.r and color.g and color.b and color)
+            Flow(frame.power, tint or (token == "RAGE" and rage or mana), true, Get("Flow"))
+        end
         SetResource(frame.power, UnitPower(unit), UnitPowerMax(unit), Get("PowerText"))
+        UpdateStatus()
     end
 
     local function UpdateName()
         frame.memberName:SetText(UnitName(unit))
+        D.Refresh(frame, unit)
+        if frame.hovered then D.Tooltip(frame, unit, Get("Tooltip")) end
     end
 
     local function ShowResourceText(self, hovered)
+        self.hovered = hovered
         self.health.label:SetShown(Get("HealthText") ~= "off"
             and (hovered or not Get("HealthHover")))
         if self.memberName then
             self.memberName:SetShown(Get("Names") and not self.health.label:IsShown())
         end
-        self.power.label:SetShown(Get("PowerText") ~= "off"
-            and (hovered or not Get("PowerHover")))
+        UpdateStatus()
+    end
+
+    local function UpdateIdle()
+        if not frame.idle then return end
+        if Get("TargetOfTarget") and not frame.cast:IsShown() and UnitExists("targettarget") then
+            local name = UnitName("targettarget")
+            if not (issecretvalue and issecretvalue(name)) and not name then frame.idle:Hide(); return end
+            frame.idle:SetFormattedText("Target: %s", name)
+            frame.idle:Show()
+        else frame.idle:Hide() end
     end
 
     local function TickCast(bar)
-        bar:SetValue(GetTime() * 1000)
+        if not bar.channel then bar:SetValue(GetTime() * 1000) end
+        if not bar.showTime then return end
+        local seconds
+        if bar.clock and bar.clock.GetRemainingDuration then
+            seconds = bar.clock:GetRemainingDuration()
+        elseif bar.finish then
+            seconds = math.max(0, bar.finish / 1000 - GetTime())
+        end
+        if (issecretvalue and issecretvalue(seconds)) or seconds ~= nil then
+            bar.time:SetFormattedText("%.1fs", seconds)
+            bar.time:Show()
+        else bar.time:Hide() end
     end
 
     local function Missing(value)
@@ -464,31 +709,43 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         local channel = Missing(name)
         if channel then name, _, _, startMs, endMs = UnitChannelInfo(unit) end
         bar:SetScript("OnUpdate", nil)
+        bar.time:Hide()
+        bar.clock, bar.finish = nil, nil
+        bar.channel, bar.showTime = channel, Get("CastTime")
         if Missing(name) then
             bar:Hide()
+            UpdateIdle()
             return
+        end
+        if bar.showTime then
+            if not (issecretvalue and issecretvalue(endMs)) and type(endMs) == "number" then bar.finish = endMs end
+            if not channel and UnitCastingDuration then bar.clock = UnitCastingDuration(unit) end
         end
         SetFill(bar, channel and CHANNEL_FILL or CAST_FILL)
         bar.label:SetFormattedText("%s", name)
         if channel then
-            local duration = UnitChannelDuration(unit)
-            if not duration then bar:Hide(); return end
+            local duration = UnitChannelDuration and UnitChannelDuration(unit)
+            if not duration then bar:Hide(); UpdateIdle(); return end
+            bar.clock = duration
             bar:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate, Enum.StatusBarTimerDirection.RemainingTime)
         else
             -- As on nameplates, the time endpoints need no Lua arithmetic.
             bar:SetMinMaxValues(startMs, endMs)
-            TickCast(bar)
-            bar:SetScript("OnUpdate", TickCast)
         end
+        TickCast(bar)
+        if not channel or bar.showTime then bar:SetScript("OnUpdate", TickCast) end
         bar:Show()
+        UpdateIdle()
     end
 
     local function Refresh()
         UpdatePortrait()
         UpdateHealth()
         UpdatePower()
-        if index then UpdateName() else UpdateCast() end
+        UpdateName()
+        if not index then UpdateCast() end
         UpdateLevel()
+        UpdateDragon()
         UpdateRest()
         if isPlayer or index == 1 then AfterCombat(SyncDefaultFrame) end
     end
@@ -498,12 +755,17 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         UNIT_POWER_UPDATE = UpdatePower, UNIT_MAXPOWER = UpdatePower, UNIT_DISPLAYPOWER = UpdatePower,
         UNIT_MODEL_CHANGED = UpdatePortrait, UNIT_PORTRAIT_UPDATE = UpdatePortrait,
     }
-    if index then
-        events.UNIT_NAME_UPDATE = function()
-            UpdateName()
-            UpdateHealth()
-        end
-    else
+    events.UNIT_NAME_UPDATE = function()
+        UpdateName()
+        UpdateHealth()
+    end
+    events.UNIT_CONNECTION = function()
+        UpdateHealth()
+        UpdateName()
+        UpdatePortrait()
+    end
+    if isTarget then events.UNIT_TARGET = UpdateIdle end
+    if not index then
         for _, action in ipairs({ "START", "STOP", "DELAYED", "INTERRUPTED", "FAILED",
             "CHANNEL_START", "CHANNEL_UPDATE", "CHANNEL_STOP" }) do
             events["UNIT_SPELLCAST_" .. action] = UpdateCast
@@ -563,12 +825,18 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         frame:SetSize(Get("Width"), Get("Height"))
         frame:SetClampedToScreen(not follower)
         frame:RegisterForDrag("LeftButton")
-        frame:SetScript("OnDragStart", function(self)
-            if not CanEdit() then return end
-            self:StartMoving()
-            self.moving = true
+        -- Followers stay anchored. Move the first member, even in preview.
+        local anchor = follower and partyFrames[1] or frame
+        if not follower then frame.finishMove = FinishDrag end
+        frame:SetScript("OnDragStart", function()
+            if InCombatLockdown() or anchor.moving or anchor.sizing then return end
+            if not host.CanMoveWindow(Get("Locked")) then return end
+            anchor:StartMoving()
+            anchor.moving = true
         end)
-        frame:SetScript("OnDragStop", function() AfterCombat(FinishDrag) end)
+        frame:SetScript("OnDragStop", function()
+            if anchor.moving then AfterCombat(anchor.finishMove) end
+        end)
 
         local bg = frame:CreateTexture(nil, "BACKGROUND")
         bg:SetPoint("TOPLEFT", INSET, -INSET)
@@ -583,8 +851,8 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         frame.portrait:SetScript("OnModelLoaded", Pose)
         frame.health = private.NewUnitHealthBar(frame)
         frame.power = NewBar(frame, frame.health, PLAYER_BAR .. "Mana", 20/16)
-        if index then
-            partyFrames[index] = frame
+        if index then partyFrames[index] = frame end
+        do
             local name = frame.health:CreateFontString(nil, "OVERLAY")
             name:SetPoint("LEFT", frame.health.row, "LEFT", 5, 0)
             name:SetPoint("RIGHT", frame.health.row, "RIGHT", -5, 0)
@@ -592,21 +860,47 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
             name:SetWordWrap(false)
             if name.SetSmoothScaling then name:SetSmoothScaling(false) end
             frame.memberName = name
-        else
-            frame.cast = NewBar(frame, frame.power, CAST_FILL, 1)
         end
-        frame:SetScript("OnEnter", function(self) ShowResourceText(self, true) end)
-        frame:SetScript("OnLeave", function(self) ShowResourceText(self, false) end)
+        D.Build(frame, prefix, index ~= nil)
+        if not index then
+            frame.cast = NewBar(frame, frame.power, CAST_FILL, 1)
+            frame.cast.time = frame.cast:CreateFontString(nil, "OVERLAY")
+            frame.cast.time:SetPoint("RIGHT", frame.cast.row, "RIGHT", -4, 0)
+            frame.cast.time:Hide()
+            if isTarget then
+                frame.idle = frame.cast.row:CreateFontString(nil, "OVERLAY")
+                frame.idle:SetPoint("LEFT", frame.cast.row, "LEFT", 5, 0)
+                frame.idle:SetPoint("RIGHT", frame.cast.row, "RIGHT", -5, 0)
+                frame.idle:SetJustifyH("CENTER")
+                frame.idle:SetWordWrap(false)
+                frame.idle:Hide()
+            end
+        end
+        frame:SetScript("OnEnter", function(self)
+            ShowResourceText(self, true)
+            if not sample then D.Tooltip(self, unit, Get("Tooltip")) end
+        end)
+        frame:SetScript("OnLeave", function(self)
+            ShowResourceText(self, false)
+            D.Tooltip(self)
+        end)
         AddTrim(frame)
         AddIndicators(frame)
         frame:SetScript("OnSizeChanged", Layout)
         AddGrip()
         if sample then return end
 
+        frame:HookScript("OnHide", function(self)
+            self.hovered = false
+            D.Clear(self)
+        end)
+        frame:RegisterEvent("RAID_TARGET_UPDATE")
+        if index then frame:RegisterEvent("PLAYER_TARGET_CHANGED") end
         frame:RegisterEvent("PLAYER_ENTERING_WORLD")
         if not isPlayer then
             frame:RegisterEvent(index and "GROUP_ROSTER_UPDATE" or "PLAYER_TARGET_CHANGED")
             events.UNIT_LEVEL = function() UpdateLevel() end
+            if isTarget then events.UNIT_CLASSIFICATION_CHANGED = UpdateDragon end
             frame:HookScript("OnShow", function(self)
                 if not UnitExists(unit) then return end
                 ShowResourceText(self, self:IsMouseOver())
@@ -629,6 +923,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         frame:RegisterEvent("PLAYER_REGEN_ENABLED")
         for event in pairs(events) do frame:RegisterUnitEvent(event, unit) end
         frame:SetScript("OnEvent", function(self, event, first, second)
+            if isTarget and event == "PLAYER_TARGET_CHANGED" then previewDragon = nil end
             if not Get("Frame") then return end
             if event == "PLAYER_REGEN_DISABLED" then
                 self.grip:FinishSizing()
@@ -639,6 +934,8 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
                 self.grip:SetShown(not follower and not Get("Locked"))
                 UpdateRest()
             elseif not self:IsShown() or (not isPlayer and not UnitExists(unit)) then return
+            elseif event == "RAID_TARGET_UPDATE" or (index and event == "PLAYER_TARGET_CHANGED") then
+                D.Refresh(self, unit)
             elseif event == "PLAYER_LEVEL_CHANGED" then UpdateLevel(second)
             elseif event == "PLAYER_LEVEL_UP" then UpdateLevel(first)
             elseif event == "PLAYER_UPDATE_RESTING" then UpdateRest()
@@ -675,7 +972,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         local needsModel = not frame or not frame:IsShown()
         if not frame then Build() end
         local unlocked = not follower and not Get("Locked")
-        frame:SetMovable(unlocked)
+        frame:SetMovable(not follower)
         frame:SetResizable(unlocked)
         frame.grip:SetShown(unlocked)
         frame.grip:EnableMouse(unlocked)
@@ -700,7 +997,11 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         frame:ClearAllPoints()
         local p = Get("Position")
         if follower then
-            frame:SetPoint("TOPLEFT", partyFrames[index - 1], "BOTTOMLEFT", 0, -Get("Gap"))
+            local prev, gap, direction = partyFrames[index - 1], Get("Gap"), Get("Direction")
+            if direction == "up" then frame:SetPoint("BOTTOMLEFT", prev, "TOPLEFT", 0, gap)
+            elseif direction == "left" then frame:SetPoint("TOPRIGHT", prev, "TOPLEFT", -gap, 0)
+            elseif direction == "right" then frame:SetPoint("TOPLEFT", prev, "TOPRIGHT", gap, 0)
+            else frame:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -gap) end
         elseif p then
             local ratio = (p[5] or scale) / scale
             frame:SetPoint(p[1], UIParent, p[2], p[3] * ratio, p[4] * ratio)
@@ -711,6 +1012,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
             frame:Show()
             if needsModel then UpdatePortrait() else Pose(frame.portrait) end
             frame.memberName:SetText(sample[1])
+            D.Refresh(frame, nil, index)
             private.ColorUnitHealth(frame.health, Get("ClassColor"), nil, index)
             SetResource(frame.health, sample[2], 1000, Get("HealthText"))
             SetFill(frame.power, PLAYER_BAR .. sample[4])
@@ -737,8 +1039,10 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         if needsModel or not isPlayer then UpdatePortrait() else Pose(frame.portrait) end
         UpdateHealth()
         UpdatePower()
-        if index then UpdateName() else UpdateCast() end
+        UpdateName()
+        if not index then UpdateCast() end
         UpdateLevel()
+        UpdateDragon()
         UpdateRest()
         if isPlayer then SyncDefaultFrame() end
     end

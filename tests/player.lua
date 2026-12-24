@@ -1,5 +1,10 @@
 -- Exercise the real shared nine-slice and divider helpers with Camelot art.
 local widget = getmetatable(UIParent)
+function widget:SetBlendMode(mode) self.blend = mode end
+local shiftHeld = false
+function IsShiftKeyDown() return shiftHeld end
+function widget:SetMovable(value) self.movable = value end
+function widget:StartMoving() assert(self.movable) end
 local setSize = widget.SetSize
 function widget:SetSize(w, h)
     setSize(self, w, h)
@@ -34,6 +39,7 @@ function widget:SetUnit(unit)
 end
 function SetPortraitTexture(texture, unit, unmasked)
     assert(unmasked)
+    texture:SetTexCoord(0, 1, 0, 1)
     texture.portraitUnit = unit
     texture.refreshes = (texture.refreshes or 0) + 1
 end
@@ -66,7 +72,8 @@ function NineSliceUtil.ApplyLayoutByName(game, name)
         local top, bottom = 0, 1
         if key == "TopEdge" then top, bottom = 203/512, 393/512 end
         if key:find("Corner") then
-            if key:find("Bottom") then t:SetPoint("BOTTOMLEFT", game, "BOTTOMLEFT", -8, -3) end
+            if key=="BottomLeftCorner" then t:SetPoint("BOTTOMLEFT",game,"BOTTOMLEFT",-8,-3) end
+            if key=="BottomRightCorner" then t:SetPoint("BOTTOMRIGHT",game,"BOTTOMRIGHT",4,-3) end
             -- The game's window corners include a long section of vertical trim.
             t:SetHeight(96)
             top, bottom = .25, .75
@@ -158,7 +165,7 @@ function UnregisterStateDriver(button, state)
     assert(not InCombatLockdown() and button == PlayerFrame and state == "visibility")
     visibility = nil
 end
-TestUnits.player = { health = 400, max = 500, level = 21 }
+TestUnits.player = { name = "Baz", health = 400, max = 500, level = 21 }
 local token, power = "MANA", 240
 PowerBarColor = { MANA = { atlasElementName="Mana" }, RAGE = { atlasElementName="Rage" },
     CUSTOM = { r=.25, g=.5, b=.75 } }
@@ -167,6 +174,8 @@ function UnitPower() return power end
 function UnitPowerMax() return 300 end
 Enum = { StatusBarInterpolation = { Immediate = 0 }, StatusBarTimerDirection = { RemainingTime = 1 } }
 BazPlatesDB = { playerPosition = {"TOPLEFT", "BOTTOMLEFT", 80, 400, 1}, playerTextSize = 11 }
+local roleMenus = {}
+Menu = { ModifyMenu = function(key, fn) roleMenus[key] = fn end }
 TestFire("PLAYER_LOGIN")
 assert(host:Get("targetUnitTextSize") == 11)
 local start = host:Get("targetUnitPosition")
@@ -217,11 +226,15 @@ local prefix = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-"
 assert(f.health.fillTexture == prefix.."Health-c60" and not f.health.desaturated)
 assert(f.power.fillTexture == prefix.."Mana-c60" and not f.power.desaturated)
 local plate = host.CreateBar(UIParent)
-assert(plate.fill.fillTexture == f.health.fillTexture and plate.fill.desaturated)
+local neutral = prefix.."Health-Status-c60"
+local function tinted(bar)
+    return bar.fillTexture == neutral and not bar.desaturated
+end
+assert(tinted(plate.fill))
 local progress = host.BazSkin.CreateProgressBar(UIParent, 110)
 progress:SetProgress(.5, "Half", .25, {r=.3, g=.6, b=.9})
-assert(progress.earned.atlas == f.health.fillTexture and progress.earned.desaturated)
-assert(progress.rested.desaturated and progress.earned.w == 50 and progress.rested.w == 25)
+assert(progress.earned.atlas == neutral and not progress.earned.desaturated)
+assert(progress.rested.atlas == neutral and not progress.rested.desaturated and progress.earned.w == 50 and progress.rested.w == 25)
 assert(progress.earned.tint[1] == .3 and progress.earned.tint[3] == .9)
 assert(#lines == 14 and lines[3].atlas == "common-framedivider")
 for i, bar in ipairs({f.power, f.cast}) do
@@ -240,14 +253,15 @@ end
 power = 270
 TestFire("UNIT_POWER_UPDATE", "player")
 assert(not f.power.label:IsShown())
+assert(f.memberName:IsShown() and f.memberName.text == "Baz")
 f.scripts.OnEnter(f)
-assert(f.health.label:IsShown())
+assert(f.health.label:IsShown() and not f.memberName:IsShown())
 assert(f.power.label:IsShown() and f.power.label.text == "270 / 300")
 f.scripts.OnLeave(f)
 assert(not f.power.label:IsShown() and not f.health.label:IsShown())
 token = "CUSTOM"
 TestFire("UNIT_DISPLAYPOWER", "player")
-assert(f.power.desaturated and f.power.barColor[1] == .25)
+assert(tinted(f.power) and f.power.barColor[1] == .25)
 TestUnits.player.health, token, power = 150, "RAGE", 23
 TestFire("UNIT_HEALTH", "player")
 TestFire("UNIT_DISPLAYPOWER", "player")
@@ -283,7 +297,12 @@ assert(pages["BazPlates-Frames"].displayName == "Unit Frames" and not pages["Baz
 assert(pages["BazPlates-Player"].parent == "BazPlates-Frames" and pages["BazPlates-Player"].order == 1)
 assert(pages["BazPlates-Target"].parent == "BazPlates-Frames" and pages["BazPlates-Target"].order == 2)
 local options = pages["BazPlates-Player"].func().args
+assert(f.memberName:IsShown())
+options.playerNames.set(nil, false)
+assert(not f.memberName:IsShown() and not f.health.label:IsShown())
+options.playerNames.set(nil, true)
 options.playerHealthHover.set(nil, false)
+assert(not f.memberName:IsShown())
 assert(f.health.label:IsShown() and not f.power.label:IsShown())
 options.playerHealthHover.set(nil, true)
 assert(not f.health.label:IsShown())
@@ -361,6 +380,14 @@ assert(not grip:IsShown() and not f.sizing)
 f.scripts.OnDragStart(f)
 grip.scripts.OnMouseDown(grip, "LeftButton")
 assert(not f.moving and not f.sizing and f.w == 291 and f.h == 119)
+shiftHeld = true
+f.scripts.OnDragStart(f)
+assert(f.moving and not grip:IsShown())
+grip.scripts.OnMouseDown(grip, "LeftButton")
+assert(not f.sizing)
+shiftHeld = false
+f.scripts.OnDragStop(f)
+assert(not f.moving and host:Get("playerLocked"))
 host:Command("unlock")
 assert(grip:IsShown())
 grip.scripts.OnMouseDown(grip, "LeftButton")
@@ -372,7 +399,11 @@ local function CheckCorners()
         local upper = f.bazGame["Top" .. side .. "Corner"]
         local lower = f.bazGame["Bottom" .. side .. "Corner"]
         assert(upper:GetHeight() + lower:GetHeight() < f.h, "vertical trim overlaps at height " .. f.h)
-        assert(upper.coords[2] == .75 - 3/192 and lower.coords[4] == .75, "shadow crop")
+        local cap=upper.bazBevel
+        assert(cap.coords[2] == .75 - 3/192 and lower.coords[4] == .75, "shadow crop")
+        assert(cap:GetHeight()==(side=="Left" and 11 or 7))
+        assert(cap.coords[4]==upper.coords[2] and cap.coords[8]==upper.coords[6], "corner seam")
+        assert(math.abs((cap.coords[2]-cap.coords[4])*192-cap:GetHeight())<.0001, "stretched diagonal")
         assert(upper:GetHeight() == lower:GetHeight() - 3, "stretched top bevel")
         assert(upper.coords[4] == lower.coords[2], "corners should mirror")
         assert((.75 - lower.coords[2]) * 192 == lower:GetHeight(), "stretched corner")
@@ -402,8 +433,10 @@ TestCombat = true
 TestFire("PLAYER_REGEN_DISABLED")
 assert(not f.restLoop:IsPlaying())
 assert(not grip:IsShown())
+shiftHeld = true
 f.scripts.OnDragStart(f)
 assert(not f.moving)
+shiftHeld = false
 host:Set("playerFrame", false)
 assert(f:IsShown() and not PlayerFrame:IsShown())
 TestCombat = false
@@ -429,9 +462,64 @@ local function SelectTarget(data)
     UpdateWatch()
     TestFire("PLAYER_TARGET_CHANGED")
 end
-SelectTarget({ health=42, max=80, level=18, casting={name="Heal"} })
+assert(options.playerFlow.get() and target.targetUnitFlow.get())
+assert(f.health.flowLoop.playing and f.power.flowLoop.playing and not f.cast.flow)
+assert(f.health.flowAnchor == f.health:GetStatusBarTexture())
+assert(f.power.flowAnchor == f.power:GetStatusBarTexture())
+assert(not f.dragon and not t.dragon:IsShown())
+assert(t.dragon.texture:match("EliteDragon%.blp$"))
+host:Command("dragon")
+SelectTarget({name="Normal", level=18, health=42, max=80})
+assert(t.health.flowLoop.playing and t.power.flowLoop.playing)
+options.playerFlow.set(nil, false)
+assert(not f.health.flowLoop.playing and t.power.flowLoop.playing)
+assert(not host:Get("playerFlow") and host:Get("targetUnitFlow"))
+host:Command("flow")
+assert(f.health.flowLoop.playing and t.power.flowLoop.playing)
+host:Command("flow")
+assert(not f.health.flowLoop.playing and not t.power.flow:IsShown())
+assert(not t.dragon:IsShown())
+host:Command("dragon")
+assert(t.dragon:IsShown() and t.dragon.points[1][1]=="TOPRIGHT" and t.dragon.coords[1]>t.dragon.coords[2])
+host:Command("dragon")
+assert(not t.dragon:IsShown())
+host:Command("dragon")
+SelectTarget({name="Rare", classification="rare", level=18, health=42, max=80})
+assert(t.dragon:IsShown() and t.dragon.desaturated and not t.wingedDragon:IsShown())
+assert(t.wingedDragon.texture:match("WingedDragon%.blp$"))
+host:Command("dragon boss")
+assert(t.wingedDragon:IsShown() and not t.wingedDragon.desaturated and not t.dragon:IsShown())
+host:Command("dragon rareelite")
+assert(t.wingedDragon:IsShown() and t.wingedDragon.desaturated)
+host:Command("dragon off")
+assert(t.dragon:IsShown() and t.dragon.desaturated and not t.wingedDragon:IsShown())
+TestUnits.target.classification="rareelite"
+TestFire("UNIT_CLASSIFICATION_CHANGED", "target")
+assert(t.wingedDragon:IsShown() and t.wingedDragon.desaturated and not t.dragon:IsShown())
+TestUnits.target.classification="worldboss"
+TestFire("UNIT_CLASSIFICATION_CHANGED", "target")
+assert(t.wingedDragon:IsShown() and not t.wingedDragon.desaturated)
+TestUnits.target.classification="elite"
+TestFire("UNIT_CLASSIFICATION_CHANGED", "target")
+assert(t.dragon:IsShown() and not t.dragon.desaturated and not t.wingedDragon:IsShown())
+SelectTarget({name="Elite", classification="elite", level=18, health=42, max=80})
+assert(t.dragon:IsShown())
+SelectTarget({ name="Healer", health=42, max=80, level=18, casting={name="Heal"} })
+assert(not t.dragon:IsShown())
 assert(t:IsShown() and t.portrait.unit == "target" and t.badge.number.text == "18")
 assert(t.portrait.facing == math.rad(-55) and f.portrait.facing == 0)
+host:Command("lock")
+t.scripts.OnDragStart(t)
+assert(not t.moving)
+shiftHeld = true
+t.scripts.OnDragStart(t)
+assert(t.moving and not t.grip:IsShown())
+t:ClearAllPoints()
+t:SetPoint("CENTER", UIParent, "CENTER", 73, 19)
+shiftHeld = false
+t.scripts.OnDragStop(t)
+assert(host:Get("targetUnitPosition")[3] == 73 and host:Get("targetUnitLocked"))
+host:Command("unlock")
 local wheel
 local enableWheel = widget.EnableMouseWheel
 function widget:EnableMouseWheel(enabled)
@@ -467,9 +555,14 @@ assert(t.portrait.viewX == 60 * .38)
 target.targetUnitHeight.set(nil, 104)
 assert(t.health.value == 42 and f.health.value == 475 and t.cast.label.text == "Heal")
 assert(not t.health.label:IsShown() and not t.power.label:IsShown())
+assert(t.memberName:IsShown() and t.memberName.text == "Healer")
 t.scripts.OnEnter(t)
-assert(t.health.label:IsShown() and t.power.label:IsShown())
+assert(t.health.label:IsShown() and t.power.label:IsShown() and not t.memberName:IsShown())
 t.scripts.OnLeave(t)
+assert(t.memberName:IsShown())
+target.targetUnitNames.set(nil, false)
+assert(not t.memberName:IsShown() and f.memberName:IsShown())
+target.targetUnitNames.set(nil, true)
 assert(not t.health.label:IsShown() and not t.power.label:IsShown())
 local width = f.w
 t.grip.scripts.OnMouseDown(t.grip, "LeftButton")
@@ -477,12 +570,25 @@ x = x - 20
 t.grip.scripts.OnMouseUp(t.grip, "LeftButton")
 assert(t.w == 256 and f.w == width and host:Get("targetUnitPosition")[1] == "TOPRIGHT")
 target.targetUnitMirrored.set(nil, false)
+assert(t.wingedDragon.points[1][1]=="TOPLEFT" and t.wingedDragon.coords[1]<t.wingedDragon.coords[2])
+assert(t.dragon.points[1][1]=="TOPLEFT" and t.dragon.coords[1]<t.dragon.coords[2])
 assert(t.portrait.facing == 0)
 assert(t.portrait.viewX == 0)
 assert(not t.health.reverse and t.badge.points[1][3] == "BOTTOMLEFT" and not t.grip.fromLeft)
 target.targetUnitMirrored.set(nil, true)
 assert(t.portrait.facing == math.rad(-55))
+assert(not f.mage:IsShown() and not t.mage)
+host:Command("mage")
+local mage = f.mage
+assert(mage:IsShown() and mage.light.blend=="ADD" and mage.cell==0)
+mage.scripts.OnUpdate(mage, 3.95)
+assert(mage.cell==63)
+mage.scripts.OnUpdate(mage, .06)
+assert(mage.cell==0)
 options.playerMirrored.set(nil, true)
+assert(mage.points[1][1]=="TOPRIGHT" and mage.light.coords[1]>mage.light.coords[2])
+host:Command("mage")
+assert(not mage:IsShown())
 assert(f.portrait.facing == t.portrait.facing)
 options.playerMirrored.set(nil, false)
 assert(f.portrait.facing == 0)
@@ -510,18 +616,20 @@ options.playerPortrait2D.set(nil, true)
 assert(f.flatPortrait:IsShown() and not f.portrait:IsShown() and f.flatPortrait.portraitUnit == "player")
 assert(options.playerRotation.disabled() and not t.flatPortrait:IsShown())
 options.playerClassColor.set(nil, true)
-assert(f.health.desaturated and f.health.barColor[1] == .25 and not f.power.desaturated)
+assert(tinted(f.health) and f.health.barColor[1] == .25 and not f.power.desaturated)
 target.targetUnitPortrait2D.set(nil, true)
 target.targetUnitClassColor.set(nil, true)
 SelectTarget({ player=true, class="MAGE", health=100, max=160, level=20 })
-assert(t.flatPortrait.portraitUnit == "target" and t.health.desaturated)
+assert(t.flatPortrait.portraitUnit == "target" and tinted(t.health))
 local refreshes = t.flatPortrait.refreshes
+assert(t.flatPortrait.coords[1] == 1 and t.flatPortrait.coords[2] == 0 and f.flatPortrait.coords[1] == 0)
 SelectTarget({ class="MAGE", health=80, max=90, level=18 })
-assert(t.flatPortrait.refreshes > refreshes and not t.health.desaturated and t.health.barColor[1] == 1)
+assert(t.flatPortrait.refreshes > refreshes and t.health.fillTexture == prefix.."Health-c60" and not t.health.desaturated and t.health.barColor[1] == 1)
+assert(table.concat(t.flatPortrait.coords, ",") == "1,0,0,1")
 options.playerClassColor.set(nil, false)
 options.playerPortrait2D.set(nil, false)
 target.targetUnitPortrait2D.set(nil, false)
-assert(not f.health.desaturated and f.portrait:IsShown() and not f.flatPortrait:IsShown())
+assert(f.health.fillTexture == prefix.."Health-c60" and not f.health.desaturated and f.portrait:IsShown() and not f.flatPortrait:IsShown())
 assert(f.portrait.unit == "player" and t.portrait.unit == "target" and t.portrait.facing == math.rad(-55))
 local party = pages["BazPlates-Party"].func().args
 host:Command("party")
@@ -534,6 +642,15 @@ local first = BazPlatesParty1Frame
 assert(not party.partyTest.get() and not BazPlatesPartyTest1Frame)
 host:Command("party test")
 local preview = BazPlatesPartyTest1Frame
+host:Command("lock")
+shiftHeld = true
+local lastMember = BazPlatesPartyTest4Frame
+lastMember.scripts.OnDragStart(lastMember)
+assert(preview.moving and not lastMember.moving and not preview.grip:IsShown())
+lastMember.scripts.OnDragStop(lastMember)
+assert(not preview.moving and host:Get("partyUnitLocked"))
+shiftHeld = false
+host:Command("unlock")
 assert(party.partyTest.get() and not BazPlatesDB.partyTest)
 for i = 1, 4 do
     local button = _G["BazPlatesPartyTest" .. i .. "Frame"]
@@ -573,9 +690,12 @@ print("portrait scale, inset and mirrored camera geometry passed")
 party.partyUnitPortrait2D.set(nil, true)
 party.partyUnitClassColor.set(nil, true)
 assert(preview.flatPortrait.portraitUnit == "player" and not preview.portrait:IsShown())
-assert(BazPlatesPartyTest2Frame.health.desaturated and not preview.health.desaturated)
+assert(tinted(BazPlatesPartyTest2Frame.health) and not preview.health.desaturated)
 party.partyUnitPortrait2D.set(nil, false)
 assert(preview.portrait:IsShown() and preview.portrait.unit == "player")
+assert(preview.roleIcon.atlas == "roleicon-tiny-tank" and preview.leaderIcon:IsShown())
+assert(BazPlatesPartyTest2Frame.roleIcon.atlas == "roleicon-tiny-healer")
+assert(BazPlatesPartyTest4Frame.disconnectIcon:IsShown())
 assert(preview.health.value == 940 and preview.power.value == 38)
 preview.scripts.OnEnter(preview)
 assert(preview.health.label:IsShown() and not preview.memberName:IsShown())
@@ -632,8 +752,9 @@ for i = 1, 4 do CheckViewport(_G["BazPlatesParty" .. i .. "Frame"], .85) end
 party.partyUnitScale.set(nil, 1)
 TestUnits.party1.player, TestUnits.party1.class = true, "MAGE"
 party.partyUnitPortrait2D.set(nil, true)
-assert(first.flatPortrait.portraitUnit == "party1" and first.health.desaturated)
+assert(first.flatPortrait.portraitUnit == "party1" and tinted(first.health))
 assert(BazPlatesParty4Frame.flatPortrait.portraitUnit == "party4")
+assert(first.flatPortrait.coords[1] == 0)
 party.partyUnitPortrait2D.set(nil, false)
 assert(first.portrait.unit == "party1")
 assert(first.memberName.text == "Friend1" and first.memberName:IsShown())
@@ -696,8 +817,26 @@ host:Command("raid test")
 local sampleGrid = BazPlatesRaidTestGrid
 assert(raid.raidTest.get() and sampleGrid:IsShown() and not host.partyTesting)
 assert(not raid.raidUnitPortrait2D)
+host:Command("lock")
+local cell = sampleGrid.groups[2].members[3]
+cell.scripts.OnDragStart(cell)
+assert(not sampleGrid.moving)
+shiftHeld = true
+cell.scripts.OnDragStart(cell)
+assert(sampleGrid.moving)
+shiftHeld = false
+cell.scripts.OnDragStop(cell)
+assert(not sampleGrid.moving and host:Get("raidUnitLocked"))
+host:Command("unlock")
 raid.raidUnitClassColor.set(nil, true)
-assert(sampleGrid.groups[1].members[2].health.desaturated)
+assert(tinted(sampleGrid.groups[1].members[2].health))
+assert(sampleGrid.groups[1].members[1].leaderIcon:IsShown())
+assert(sampleGrid.groups[1].members[2].roleIcon:IsShown())
+assert(sampleGrid.groups[1].members[4].disconnectIcon:IsShown())
+for i, mark in ipairs({8,3,6,1,2,4,5,7}) do
+    local icon = sampleGrid.groups[math.ceil(i/5)].members[(i-1)%5+1].marker
+    assert(icon:IsShown() and icon.coords[1] == ((mark-1)%4)/4 and icon.coords[3] == math.floor((mark-1)/4)/2)
+end
 assert(sampleGrid.groups[8].members[5].health.label.text == "Member 40")
 raid.raidUnitGap.set(nil, 6)
 raid.raidUnitGroupGap.set(nil, 17)
@@ -723,7 +862,7 @@ local slot = grid.groups[3].members[1]
 TestUnits.raid2 = {name="Priest",health=599,max=700,player=true,class="MAGE"}
 TestUnits.raid1 = {name="Warrior",health=900,max=1000}
 slot:SetAttribute("unit", "raid2")
-assert(slot.health.desaturated and slot.health.barColor[1] == .25)
+assert(tinted(slot.health) and slot.health.barColor[1] == .25)
 assert(slot.health.value == 599 and slot.health.label.text == "Priest")
 slot.scripts.OnEnter(slot)
 assert(slot.health.label.text == "599 / 700")
@@ -740,3 +879,153 @@ assert(not grid:IsShown() and not raidGate and CompactRaidFrameContainer.parent 
 raid.raidUnitFrame.set(nil, true)
 assert(grid:IsShown() and raidGate)
 print("raid health, subgroup headers, four presets, gaps, test mode, combat and native restoration passed")
+
+-- The portrait, cast and status labels should never compete for the same row.
+SelectTarget({name="Gnoll", health=40, max=80, level=18})
+target.targetUnitHealthText.set(nil, "percent")
+target.targetUnitHealthHover.set(nil, true)
+assert(t.memberName:IsShown() and t.memberName.text == "Gnoll")
+t.scripts.OnEnter(t)
+assert(t.health.label:IsShown() and not t.memberName:IsShown() and t.health.label.text == "50%")
+t.scripts.OnLeave(t)
+TestUnits.targettarget = {name="Friend"}
+target.targetUnitTargetOfTarget.set(nil, true)
+target.targetUnitCastTime.set(nil, true)
+assert(t.idle:IsShown() and t.idle.text == "Target: Friend")
+TestUnits.target.casting = {name="Fireball"}
+TestFire("UNIT_SPELLCAST_START","target")
+assert(t.cast.time:IsShown() and t.cast.time.text:match("s$") and not t.idle:IsShown())
+TestUnits.target.casting = nil
+TestFire("UNIT_SPELLCAST_STOP","target")
+assert(t.idle:IsShown() and not t.cast.time:IsShown())
+TestUnits.targettarget = nil
+TestFire("UNIT_TARGET","target")
+assert(not t.idle:IsShown())
+function UnitIsConnected(unit) return not TestUnits[unit].offline end
+function UnitIsDeadOrGhost(unit) return TestUnits[unit] and TestUnits[unit].dead end
+function UnitIsGhost(unit) return TestUnits[unit].ghost end
+TestUnits.target.dead = true
+TestFire("UNIT_HEALTH","target")
+assert(t.power.label:IsShown() and t.power.label.text == "Dead")
+TestUnits.target.dead = false
+TestFire("UNIT_HEALTH","target")
+assert(not t.power.label:IsShown())
+TestUnits.raid1.offline = true
+TestFire("UNIT_CONNECTION","raid1")
+assert(slot.health.label.text == "Offline - Warrior")
+TestUnits.raid1.offline = false
+raid.raidUnitReadout.set(nil, "percent")
+slot.scripts.OnEnter(slot)
+assert(slot.health.label.text == "90%")
+slot.scripts.OnLeave(slot)
+raid.raidUnitHeadings.set(nil, false)
+assert(not grid.groups[1].title:IsShown() and grid.groups[1].points[1][5] == 0)
+for direction, offsets in pairs({left={-14,0},right={14,0},up={0,14},down={0,-14}}) do
+    party.partyUnitDirection.set(nil, direction)
+    local pt = BazPlatesParty2Frame.points[1]
+    assert(pt[4] == offsets[1] and pt[5] == offsets[2])
+end
+function GetRaidTargetIndex(unit) if unit == "party1" then return 8 end end
+TestFire("RAID_TARGET_UPDATE")
+assert(first.marker:IsShown() and first.markerInset > 5)
+party.partyUnitMarkers.set(nil,false)
+assert(not first.marker:IsShown() and first.markerInset == 5)
+TestTarget = "party1"
+TestFire("PLAYER_TARGET_CHANGED")
+assert(first.highlight:IsShown())
+TestTarget = nil
+TestFire("PLAYER_TARGET_CHANGED")
+assert(not first.highlight:IsShown())
+local inRange, checked = false, true
+function UnitInRange(unit) return inRange, checked end
+party.partyUnitRange.set(nil,true)
+assert(first.alpha == .5)
+checked = false
+TestAdvance(.3)
+assert(first.alpha == 1)
+checked = true
+TestAdvance(.3)
+assert(first.alpha == .5)
+party.partyUnitRange.set(nil,false)
+assert(first.alpha == 1)
+print("unit status, markers, range, percentages, targeting, timers and group layouts passed")
+
+function UnitGUID(unit) return TestUnits[unit].guid end
+function UnitGroupRolesAssigned(unit) return TestUnits[unit].role or "NONE" end
+function UnitIsGroupLeader(unit) return TestUnits[unit].leader end
+function UnitIsGroupAssistant(unit) return TestUnits[unit].assistant end
+local friend = TestUnits.party1
+friend.player, friend.guid, friend.role, friend.leader = true, "Player-1", "HEALER", true
+SelectTarget(friend)
+TestFire("PLAYER_ROLES_ASSIGNED")
+assert(first.roleIcon:IsShown() and first.roleIcon.atlas == "roleicon-tiny-healer")
+assert(first.leaderIcon:IsShown() and t.leaderIcon:IsShown())
+local items = {}
+local menu = { CreateRadio = function(_, label, checked, choose) items[label]={checked,choose} end }
+roleMenus.MENU_UNIT_PARTY(nil, {CreateButton = function() return menu end}, {unit="party1"})
+assert(items["Use game role"][1]())
+items.Tank[2]()
+assert(items.Tank[1]() and first.roleIcon.atlas == "roleicon-tiny-tank" and t.roleIcon.atlas == first.roleIcon.atlas)
+assert(friend.role == "HEALER")
+TestUnits.party1, TestUnits.party2 = TestUnits.party2, friend
+PartyRoster()
+assert(not first.roleIcon:IsShown() and BazPlatesParty2Frame.roleIcon.atlas == "roleicon-tiny-tank")
+host:Command("unmark")
+assert(t.roleIcon.atlas == "roleicon-tiny-healer" and items["Use game role"][1]())
+host:Command("tank")
+host:Command("healer")
+assert(items.Healer[1]())
+friend.leader, friend.assistant = false, true
+TestFire("PARTY_LEADER_CHANGED")
+assert(t.leaderIcon.texture:find("AssistantIcon"))
+friend.offline = true
+TestFire("UNIT_CONNECTION", "party2")
+assert(BazPlatesParty2Frame.disconnectIcon:IsShown() and t.disconnectIcon:IsShown())
+party.partyUnitDisconnect.set(nil,false)
+assert(not BazPlatesParty2Frame.disconnectIcon:IsShown() and t.disconnectIcon:IsShown())
+friend.offline = false
+TestFire("UNIT_CONNECTION", "party2")
+assert(not t.disconnectIcon:IsShown())
+target.targetUnitRoles.set(nil,false)
+assert(not t.roleIcon:IsShown() and BazPlatesParty2Frame.roleIcon:IsShown())
+TestUnits.raid1 = friend
+slot:Show()
+TestFire("GROUP_ROSTER_UPDATE")
+assert(slot.roleIcon:IsShown() and slot.leaderIcon:IsShown())
+slot:SetAttribute("unit", nil)
+assert(not slot.roleIcon:IsShown() and not slot.leaderIcon:IsShown() and slot.health.label.text == "")
+print("role menu, personal overrides, reassignment, leader, assistant and disconnect icons passed")
+
+local state = "waiting"
+function GetReadyCheckStatus() return state end
+TestFire("READY_CHECK")
+assert(t.checkIcon:IsShown() and t.checkIcon.atlas == "UI-LFG-PendingMark-Raid")
+state = "ready"
+TestFire("READY_CHECK_CONFIRM")
+assert(t.checkIcon.atlas == "UI-LFG-ReadyMark-Raid")
+TestFire("READY_CHECK_FINISHED")
+state = "waiting"
+TestFire("READY_CHECK")
+TestAdvance(5.1)
+assert(t.checkIcon:IsShown() and t.checkIcon.atlas == "UI-LFG-PendingMark-Raid")
+TestFire("READY_CHECK_FINISHED")
+assert(t.checkIcon.atlas == "UI-LFG-DeclineMark-Raid")
+TestAdvance(5.1)
+assert(not t.checkIcon:IsShown())
+function UnitHasIncomingResurrection(unit) return unit == "target" end
+TestFire("INCOMING_RESURRECT_CHANGED", "target")
+assert(t.checkIcon:IsShown() and t.checkIcon.atlas == "RaidFrame-Icon-Rez")
+local secret = {}
+function issecretvalue(v) return v == secret end
+function UnitIsGroupLeader() return secret end
+function UnitGroupRolesAssigned() return secret end
+function GetRaidTargetIndex() return secret end
+function UnitInRange() return secret,true end
+function UnitIsConnected() return secret end
+function UnitGUID() return secret end
+party.partyUnitRange.set(nil,true)
+TestFire("RAID_TARGET_UPDATE")
+TestAdvance(.3)
+assert(not first.marker:IsShown() and not first.roleIcon:IsShown() and not first.disconnectIcon:IsShown())
+assert(first.alpha == 1)
+print("all eight raid marks, ready checks, resurrection and restricted group information passed")

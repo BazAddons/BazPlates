@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: BazPlates
-## Notes: Nameplates with a slim copper border, a cast bar that says whether you can interrupt, and a say over every kind of unit.
+## Notes: Custom nameplates and player, target, party and raid frames with cast alerts, auras and group markers.
 ## Author: Baz4k
 ## Version: 011
 ## X-License: MIT
@@ -28,6 +28,7 @@ Auras.lua
 Indicators.lua
 Plates.lua
 CastBar.lua
+UnitDetails.lua
 PlayerFrame.lua
 RaidFrame.lua
 Preview.lua

@@ -19,9 +19,10 @@ local function NoCastBar() return Off() or not host:Get("castBar") end
 -- General
 ---------------------------------------------------------------------------
 
-Section("general", "General", 1)
+Section("preview", nil, 0)
+Section("general", "Visibility", 1)
 -- Pinned, so it stays in view while the settings scroll under it.
-Add("general", "preview", nil, "preview", nil, { pinned = true, height = host.PREVIEW_HEIGHT,
+Add("preview", "preview", nil, "preview", nil, { pinned = true, height = host.PREVIEW_HEIGHT,
     draw = function(box, width) host.Preview.Draw(box, width) end })
 Add("general", "enabled", "Use BazPlates nameplates", "toggle", true, {
     desc = "Replaces the game's nameplates with BazPlates'. Untick to have the game's own back.",
@@ -36,14 +37,14 @@ Add("general", "classColor", "Class color on players", "toggle", true, { disable
     desc = "A player's plate takes their class color. Everything else is colored by whether it will attack you: red for hostile, amber for neutral, green for friendly." })
 Add("general", "showFriendly", "Replace friendly plates", "toggle", true, { disabled = Off,
     desc = "Friendly units get a BazPlates plate too. Untick to leave them with the game's own." })
-Add("general", "targetMark", "Mark your target", "toggle", true, { disabled = Off,
+Add("target", "targetMark", "Mark your target", "toggle", true, { disabled = Off,
     desc = "A gold border around your target's plate." })
-Add("general", "targetArrow", "Arrow over your target", "toggle", false, { disabled = Off,
+Add("target", "targetArrow", "Arrow over your target", "toggle", false, { disabled = Off,
     desc = "A gold arrow above your target's plate, pointing down at it." })
-Add("general", "targetInterruptArrow", "Interrupt colors on target arrow", "toggle", true, {
+Add("target", "targetInterruptArrow", "Interrupt colors on target arrow", "toggle", true, {
     disabled = function() return Off() or not host:Get("targetArrow") end,
     desc = "Gold for normal targeting or an uninterruptible cast. Orange when a cast is interruptible but your interrupt is unavailable or readiness is unknown. Green when your interrupt is usable, in range, and off cooldown." })
-Add("general", "targetArrowSize", "Arrow size", "slider", 20, { min = 12, max = 40, step = 2, live = true,
+Add("target", "targetArrowSize", "Arrow size", "slider", 20, { min = 12, max = 40, step = 2, live = true,
     disabled = function() return Off() or not host:Get("targetArrow") end })
 Add("general", "kindsHelp", nil, "note", nil, { style = "info",
     text = "These are the answer for every kind of unit that has not been given its own. The Unit kinds page has a group per kind, so you can have a health bar on other players and only a name on city guards." })
@@ -96,42 +97,46 @@ end
 -- Size and text
 ---------------------------------------------------------------------------
 
-Section("size", "Size and text", 3)
+Section("size", "Dimensions", 3)
+Section("text", "Names and text", 4)
+Section("bars", "Health and power", 5)
+Section("markers", "Raid and quest markers", 6)
+Section("target", "Current target", 1)
 Add("size", "width", "Width", "slider", 110, { min = 60, max = 220, step = 2, live = true, disabled = Off })
 Add("size", "height", "Height", "slider", 10, { min = 4, max = 24, step = 1, live = true, disabled = Off })
-Add("size", "fontFace", "Font", "select", "baz", {
+Add("text", "fontFace", "Font", "select", "baz", {
     values = function() return host:FontChoices() end,
     disabled = Off,
     desc = "The font for names, levels and spell names. DorisPP is only offered where it has the letters for your game's language.",
 })
-Add("size", "nameSize", "Name size", "slider", 9, { min = 6, max = 18, step = 1, live = true, disabled = Off })
-Add("size", "healthText", "Health text", "select", "percent", { disabled = Off,
+Add("text", "nameSize", "Name size", "slider", 9, { min = 6, max = 18, step = 1, live = true, disabled = Off })
+Add("bars", "healthText", "Health text", "select", "percent", { disabled = Off,
     values = { off = "Off", percent = "Percentage", current = "Current health", both = "Health and percentage" },
     desc = "Shows health at the left of the bar, leaving the level on the right." })
-Add("size", "healthTextSize", "Health text size", "slider", 8, { min = 6, max = 18, step = 1, live = true,
+Add("bars", "healthTextSize", "Health text size", "slider", 8, { min = 6, max = 18, step = 1, live = true,
     disabled = function() return Off() or host:Get("healthText") == "off" end })
-Add("size", "executeMark", "Execute threshold marker", "toggle", false, { disabled = Off,
+Add("bars", "executeMark", "Execute threshold marker", "toggle", false, { disabled = Off,
     desc = "Draws a small line at the chosen health percentage on enemies." })
-Add("size", "executeThreshold", "Execute threshold (%)", "slider", 20, { min = 5, max = 50, step = 1, live = true,
+Add("bars", "executeThreshold", "Execute threshold (%)", "slider", 20, { min = 5, max = 50, step = 1, live = true,
     disabled = function() return Off() or not host:Get("executeMark") end })
-Add("size", "powerBar", "Resource bar", "select", "off", { disabled = Off,
+Add("bars", "powerBar", "Resource bar", "select", "off", { disabled = Off,
     values = { off = "Off", target = "Current target", all = "All visible plates" },
     desc = "Shows mana, rage, energy or other active power below health." })
-Add("size", "powerHeight", "Resource bar height", "slider", 4, { min = 2, max = 12, step = 1, live = true,
+Add("bars", "powerHeight", "Resource bar height", "slider", 4, { min = 2, max = 12, step = 1, live = true,
     disabled = function() return Off() or host:Get("powerBar") == "off" end })
-Add("size", "raidMarkers", "Show raid target icons", "toggle", true, { disabled = Off })
-Add("size", "questMarkers", "Show quest objectives", "toggle", true, { disabled = Off })
-Add("size", "markerSize", "Raid and quest icon size", "slider", 14, { min = 10, max = 32, step = 1, live = true,
+Add("markers", "raidMarkers", "Show raid target icons", "toggle", true, { disabled = Off })
+Add("markers", "questMarkers", "Show quest objectives", "toggle", true, { disabled = Off })
+Add("markers", "markerSize", "Raid and quest icon size", "slider", 14, { min = 10, max = 32, step = 1, live = true,
     disabled = function() return Off() or not (host:Get("raidMarkers") or host:Get("questMarkers")) end })
-Add("size", "showLevel", "Show level", "toggle", true, { disabled = Off,
+Add("text", "showLevel", "Show level", "toggle", true, { disabled = Off,
     desc = "The unit's level, at the right of the bar. ?? means it is far above you." })
-Add("size", "showRank", "Mark rares and elites", "toggle", true, { disabled = Off,
+Add("text", "showRank", "Mark rares and elites", "toggle", true, { disabled = Off,
     desc = "The unit's rank beside its level: an elite reads 62+, a rare elite 62 Rare+, a world boss ?? Boss. With the level off, the rank is spelled out on its own." })
-Add("size", "showSurname", "Last names", "toggle", true, { disabled = Off,
+Add("text", "showSurname", "Last names", "toggle", true, { disabled = Off,
     desc = "Players on WoW Forever have a last name. Untick to show first names only." })
-Add("size", "showGuild", "Guild name", "toggle", false, { disabled = Off,
+Add("text", "showGuild", "Guild name", "toggle", false, { disabled = Off,
     desc = "The guild in angle brackets above the name. An NPC's title, such as <Stable Master>, shows here too. The plate grows by a line to fit it." })
-Add("size", "sizeHelp", nil, "note", nil, { style = "info",
+Add("text", "sizeHelp", nil, "note", nil, { style = "info",
     text = "How many plates you see, how far away, and whether friendly units get one at all are the game's own settings, under Options, Nameplates." })
 
 ---------------------------------------------------------------------------
@@ -140,16 +145,16 @@ Add("size", "sizeHelp", nil, "note", nil, { style = "info",
 -- which still never hides your target.
 ---------------------------------------------------------------------------
 
-Section("focus", "Focus", 4)
+Section("focus", "Focus and threat", 2)
 Add("focus", "focusMark", "Mark your focus target", "toggle", true, { disabled = Off,
     desc = "A blue border distinguishes your focus target when it is not your current target." })
-Add("focus", "nonTargetAlpha", "Fade everything else", "slider", 100, { min = 20, max = 100, step = 5, live = true, disabled = Off,
+Add("target", "nonTargetAlpha", "Fade everything else", "slider", 100, { min = 20, max = 100, step = 5, live = true, disabled = Off,
     desc = "How solid the plates that are not your target look. At 100 nothing fades, and with no target nothing fades either." })
-Add("focus", "targetScale", "Enlarge your target", "slider", 100, { min = 100, max = 160, step = 5, live = true, disabled = Off,
+Add("target", "targetScale", "Enlarge your target", "slider", 100, { min = 100, max = 160, step = 5, live = true, disabled = Off,
     desc = "How much bigger your target's plate is, as a percentage. It grows around the unit, so it stays over what it belongs to." })
-Add("focus", "offsetY", "Height above the unit", "slider", 0, { min = -40, max = 60, step = 2, live = true, disabled = Off,
+Add("size", "offsetY", "Height above the unit", "slider", 0, { min = -40, max = 60, step = 2, live = true, disabled = Off,
     desc = "Moves every plate up or down from where the game puts it." })
-Add("focus", "combatOnly", "Only show in combat", "toggle", false, { disabled = Off,
+Add("general", "combatOnly", "Only show in combat", "toggle", false, { disabled = Off,
     desc = "Plates show while you fight and go away when you stop. Your target's plate always shows." })
 Add("focus", "aggroMark", "Mark what is attacking you", "toggle", true, { disabled = Off,
     desc = "A red rim around the plate of any hostile unit attacking you, outside the gold target border." })
@@ -210,10 +215,15 @@ local function RegisterFrameOptions(title, prefix)
     local unit = title:lower()
     local party = title == "Party"
     local frames = { sections = {
-        unit = { label = title, order = 1 },
+        unit = { label = "Visibility and controls", order = 1 },
         size = { label = "Size and position", order = 2 },
-        proportions = { label = "Bar proportions", order = 3 },
-        labels = { label = "Bar text", order = 4 },
+        proportions = { label = "Bar proportions", order = 5 },
+        portrait = { label = "Portrait and level", order = 3 },
+        colors = { label = "Health color", order = 4 },
+        labels = { label = "Names and values", order = 6 },
+        signals = { label = "Status and targeting", order = 7 },
+        icons = { label = "Unit icons", order = 8 },
+        font = { label = "Font", order = 9 },
     }, entries = {} }
     local function Option(section, key, label, kind, default, opts)
         local entry = opts or {}
@@ -228,11 +238,35 @@ local function RegisterFrameOptions(title, prefix)
         return entry
     end
     local function ClassHealth()
-        Option("unit", prefix .. "ClassColor", "Class-colored health", "toggle", false, {
+        Option("colors", prefix .. "ClassColor", "Class-colored health", "toggle", false, {
             desc = "Use each player's class color for health. NPCs keep the green bar." })
     end
+    local group = party or title == "Raid"
+    Option("signals", prefix .. "Status", "Show offline, dead and ghost status", "toggle", true)
+    Option("signals", prefix .. "Tooltip", "Show unit tooltip on hover", "toggle", false)
+    Option("icons", prefix .. "Roles", "Tank and healer icons", "toggle", true, {
+        desc = "Right-click a player and choose BazPlates role for a personal mark until reload. Use game role clears the override." })
+    Option("icons", prefix .. "Leaders", "Leader and assistant icons", "toggle", true)
+    if title ~= "Player" then
+        Option("icons", prefix .. "Disconnect", "Disconnected icon", "toggle", true)
+    end
+    Option("icons", prefix .. "IconSize", "Icon size", "slider", title == "Raid" and 12 or 15, {
+        min = 8, max = 22, step = 1, live = true,
+        desc = "Icons shrink to fit the health bar. Narrow frames reserve space for the name." })
+    Option("icons", prefix .. "Markers", "Raid target icons", "toggle", true, {
+        desc = "Right-click a unit to set a raid target icon. Use /tm 8 for skull or /tm 0 to clear the current target's mark." })
+    Option("icons", prefix .. "Ready", "Ready checks", "toggle", true)
+    Option("icons", prefix .. "Resurrection", "Incoming resurrection", "toggle", true)
+    if group then
+        Option("signals", prefix .. "Highlight", "Highlight your current target", "toggle", true)
+        Option("signals", prefix .. "Range", "Fade out-of-range members", "toggle", false, {
+            desc = "Only fades members when the game confirms they are out of range." })
+        Option("signals", prefix .. "RangeAlpha", "Out-of-range opacity", "slider", .5, {
+            min = .2, max = .9, step = .05, format = "percent", live = true,
+            disabled = function() return not host:Get(prefix .. "Range") end })
+    end
     if title == "Raid" then
-        frames.sections.proportions = nil
+        frames.sections.proportions, frames.sections.portrait = nil, nil
         Option("unit", "raidUnitFrame", "Show raid frames", "toggle", true)
         Option("unit", "raidTest", "Test mode", "toggle", nil, {
             get = function() return host.raidTesting or false end,
@@ -242,10 +276,15 @@ local function RegisterFrameOptions(title, prefix)
         Option("unit", "raidUnitHideDefault", "Hide default raid frames", "toggle", true, {
             disabled = function() return not host:Get("raidUnitFrame") end })
         ClassHealth()
-        Option("unit", "raidUnitLocked", "Lock raid frames", "toggle", false)
+        Option("unit", "raidUnitLocked", "Lock raid frames", "toggle", false, { desc = "Shift-drag any member to move the grid while locked." })
         Option("size", "raidUnitLayout", "Group layout", "select", "balanced", {
             values = { balanced = "Balanced (4 across)", wide = "Wide (8 across)", tall = "Tall (2 across)", rows = "Rows (5 members across)" },
             sorting = { "balanced", "wide", "tall", "rows" } })
+        Option("size", "raidUnitHeadings", "Show subgroup labels", "toggle", true)
+        Option("labels", "raidUnitReadout", "Health format", "select", "both", {
+            values = { both = "Current / maximum", current = "Current", percent = "Percentage" },
+            sorting = { "both", "current", "percent" },
+            disabled = function() return not host:Get("raidUnitHealthHover") end })
         local sizes = {
             { "Width", "Member width", 108, 64, 180 },
             { "Height", "Member height", 30, 20, 60 },
@@ -263,8 +302,8 @@ local function RegisterFrameOptions(title, prefix)
         Option("size", "resetRaidPosition", "Reset position", "execute", nil, {
             func = function() host:Set("raidUnitPosition", nil) end })
         Option("labels", "raidUnitHealthHover", "Show health values on hover", "toggle", true)
-        Option("labels", "raidUnitFont", "Font", "select", "baz", { values = function() return host:FontChoices() end })
-        Option("labels", "raidUnitTextSize", "Text size", "slider", 11, { min = 8, max = 16, step = 1, live = true })
+        Option("font", "raidUnitFont", "Font", "select", "baz", { values = function() return host:FontChoices() end })
+        Option("font", "raidUnitTextSize", "Text size", "slider", 11, { min = 8, max = 16, step = 1, live = true })
         host:RegisterSettingsSpec(host.name .. "-Raid", frames)
         return
     end
@@ -282,11 +321,14 @@ local function RegisterFrameOptions(title, prefix)
         disabled = function() return not host:Get(prefix .. "Frame") end,
         desc = "Uncheck to see the game's " .. unit .. " frame alongside BazPlates." })
     ClassHealth()
-    Option("unit", prefix .. "Portrait2D", "Use 2D portraits", "toggle", false, {
+    if title == "Player" or title == "Target" then
+        Option("unit", prefix .. "Flow", "Animate health and power", "toggle", true)
+    end
+    Option("portrait", prefix .. "Portrait2D", "Use 2D portraits", "toggle", false, {
         desc = "Use the game's flat unit portrait in place of the animated model." })
-    Option("unit", prefix .. "Mirrored", "Mirror frame", "toggle", title == "Target", {
+    Option("size", prefix .. "Mirrored", "Mirror frame", "toggle", title == "Target", {
         desc = "Put the portrait and level on the right and fill the bars from right to left." })
-    local rotation = Option("unit", prefix .. "Rotation", "Portrait rotation (degrees)", "slider", title == "Target" and -55 or 0, {
+    local rotation = Option("portrait", prefix .. "Rotation", "Portrait rotation (degrees)", "slider", title == "Target" and -55 or 0, {
         min = -180, max = 180, step = 1, live = true,
         disabled = function() return host:Get(prefix .. "Portrait2D") end,
         desc = "Turn the portrait. Use /bazplates rotate " .. unit .. " to adjust it with the mouse wheel." })
@@ -298,14 +340,14 @@ local function RegisterFrameOptions(title, prefix)
     rotation.set = function(_, value) host:Set(RotationKey(), value) end
     host[prefix .. "RotationOption"] = rotation
     if title == "Player" then
-        Option("unit", prefix .. "Resting", "Animated resting indicator", "toggle", true)
+        Option("portrait", prefix .. "Resting", "Animated resting indicator", "toggle", true)
     end
-    Option("unit", prefix .. "Badge", "Level badge", "select", "Bevel", {
+    Option("portrait", prefix .. "Badge", "Level badge", "select", "Bevel", {
         values = { Bevel = "Forever leather", Fine = "Fine rim", Copper = "Beveled copper", Rivets = "Riveted", off = "Hidden" },
         sorting = { "Bevel", "Fine", "Copper", "Rivets", "off" } })
     Option("unit", prefix .. "Locked", "Lock " .. unit .. " frame", "toggle", false, {
-        desc = party and "Drag the first member to move the group. Its handle resizes all members."
-            or "Unlock to drag the frame and show the resize handle below the bars." })
+        desc = party and "Shift-drag any member to move the group while locked. Unlock to resize."
+            or "Shift-drag to move while locked. Unlock to show the resize handle." })
     host[prefix .. "Width"] = Option("size", prefix .. "Width", "Width", "slider", 236, {
         min = 210, max = 500, step = 1, live = true })
     host[prefix .. "Height"] = Option("size", prefix .. "Height", "Height", "slider", party and 76 or 104, {
@@ -313,9 +355,12 @@ local function RegisterFrameOptions(title, prefix)
     Option("size", prefix .. "Scale", "Overall scale", "slider", 1, {
         min = .6, max = 1.6, step = .05, format = "percent", live = true })
     if party then
+        Option("size", prefix .. "Direction", "Stack direction", "select", "down", {
+            values = { down = "Down", up = "Up", left = "Left", right = "Right" },
+            sorting = { "down", "up", "left", "right" } })
         Option("size", prefix .. "Gap", "Gap between members", "slider", 14, {
             min = 0, max = 48, step = 1, live = true,
-            desc = "Adjust the vertical space between party frames. Small gaps can put the level badge over the next portrait." })
+            desc = "Adjust the space between party frames. Small gaps can put the level badge over the next portrait." })
     end
     Option("size", "reset" .. title .. "Size", "Reset size", "execute", nil, { func = function()
         for _, key in ipairs({ prefix .. "Width", prefix .. "Height", prefix .. "Scale" }) do host:Set(key, host.defaults[key]) end
@@ -336,23 +381,33 @@ local function RegisterFrameOptions(title, prefix)
         func = function()
             for _, key in ipairs(weights) do host:Set(key, host.defaults[key]) end
         end })
-    local readouts = { both = "Current / maximum", current = "Current", off = "Hidden" }
-    Option("labels", prefix .. "HealthText", "Health", "select", "both", { values = readouts })
+    Option("portrait", "reset" .. title .. "Angle", "Reset portrait angle", "execute", nil, {
+        disabled = function() return host:Get(prefix .. "Portrait2D") end,
+        func = function()
+            local key = RotationKey()
+            host:Set(key, host.defaults[key])
+        end })
+    local readouts = { both = "Current / maximum", current = "Current", percent = "Percentage", off = "Hidden" }
+    Option("labels", prefix .. "HealthText", "Health", "select", "both", { values = readouts, sorting = { "both", "current", "percent", "off" } })
     Option("labels", prefix .. "HealthHover", "Show health text only on hover", "toggle", true, {
         disabled = function() return host:Get(prefix .. "HealthText") == "off" end,
         desc = "Show health values when the pointer is over the " .. unit .. " frame." })
-    Option("labels", prefix .. "PowerText", "Power", "select", "both", { values = readouts })
+    Option("labels", prefix .. "PowerText", "Power", "select", "both", { values = readouts, sorting = { "both", "current", "percent", "off" } })
     Option("labels", prefix .. "PowerHover", "Show power text only on hover", "toggle", true, {
         disabled = function() return host:Get(prefix .. "PowerText") == "off" end,
         desc = "Show mana, rage or energy values when the pointer is over the " .. unit .. " frame." })
-    if party then
-        Option("labels", prefix .. "Names", "Show names when health text is hidden", "toggle", true)
-    else
+    Option("labels", prefix .. "Names", "Show name when health values are hidden", "toggle", true, {
+        desc = "Enable health text only on hover to swap the name for health values under the pointer. Choose Hidden for health to keep the name visible." })
+    if title == "Target" then
+        Option("labels", prefix .. "TargetOfTarget", "Show target of target between casts", "toggle", false)
+    end
+    if not party then
+        Option("labels", prefix .. "CastTime", "Show remaining cast time", "toggle", false)
         Option("labels", prefix .. "SpellName", "Show spell name", "toggle", true)
     end
-    Option("labels", prefix .. "Font", "Font", "select", "baz", {
+    Option("font", prefix .. "Font", "Font", "select", "baz", {
         values = function() return host:FontChoices() end })
-    Option("labels", prefix .. "TextSize", "Text size", "slider", 12, { min = 8, max = 16, step = 1, live = true })
+    Option("font", prefix .. "TextSize", "Text size", "slider", 12, { min = 8, max = 16, step = 1, live = true })
     host:RegisterSettingsSpec(host.name .. "-" .. title, frames)
 end
 RegisterFrameOptions("Player", "player")
@@ -384,9 +439,20 @@ kinds.entries[1] = { key = "kindsPreview", type = "preview", pinned = true, heig
     section = host.KINDS[1].id, order = -1,
     draw = function(box, width) host.Preview.Draw(box, width) end }
 for index, kind in ipairs(host.KINDS) do
+    local id = kind.id
     kinds.sections[kind.id] = { label = kind.label, order = index }
     kinds.entries[#kinds.entries + 1] = { key = kind.id .. "Note", type = "note", style = "info",
         section = kind.id, order = 0, text = kind.desc }
+    kinds.entries[#kinds.entries + 1] = {
+        section = id, key = id .. "_inherit", type = "execute", order = #KIND_ROWS + 1,
+        label = "Use general settings",
+        disabled = function() return not (host:Get("kinds") or {})[id] end,
+        func = function()
+            local saved = CopyTable(host:Get("kinds") or {})
+            saved[id] = nil
+            host:Set("kinds", next(saved) and saved or nil)
+        end,
+    }
     for order, row in ipairs(KIND_ROWS) do
         local kindId, key = kind.id, row.key
         kinds.entries[#kinds.entries + 1] = {
