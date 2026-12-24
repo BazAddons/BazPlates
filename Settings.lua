@@ -323,6 +323,48 @@ local function RegisterFrameOptions(title, prefix)
     ClassHealth()
     if title == "Player" or title == "Target" then
         Option("unit", prefix .. "Flow", "Animate health and power", "toggle", true)
+        frames.sections.finish = {label="Bar textures and portrait", order=12}
+        local textures = {auto="Automatic", polished="Baz Polished", scuffed="Baz Scuffed", flat="Flat"}
+        local order = {"auto","polished","scuffed","flat"}
+        for _, bar in ipairs({"Health","Power"}) do
+            Option("finish", prefix .. bar .. "Texture", bar .. " texture", "select", "auto", {
+                values=textures, sorting=order,
+                desc="Automatic keeps the original artwork and uses Baz Polished for tinted fills." })
+        end
+        Option("finish", prefix .. "FlowBars", "Animate", "select", "both", {
+            values={both="Both bars",health="Health only",power="Power only"},
+            sorting={"both","health","power"}, disabled=function() return not host:Get(prefix .. "Flow") end })
+        Option("finish", prefix .. "PortraitHits", "Portrait combat numbers", "select", "off", {
+            values={off="Off",both="Damage and healing",damage="Damage only",heal="Healing only"},
+            sorting={"off","both","damage","heal"} })
+        if title == "Target" then
+            Option("finish", prefix .. "Dragons", "Rare and elite dragons", "toggle", true)
+            Option("finish", prefix .. "Tapped", "Gray out enemies tapped by others", "toggle", true)
+        end
+        frames.sections.combat = {label="Combat and casting", order=10}
+        frames.sections.support = {label="Health alerts and mini frames", order=11}
+        Option("combat", prefix .. "CombatIcon", "In-combat icon", "toggle", true)
+        Option("combat", prefix .. "PvPFlag", "PvP faction flag", "toggle", false)
+        Option("combat", prefix .. "ThreatLine", "Threat line below power", "toggle", false, {
+            desc="Yellow for rising threat, orange for insecure aggro and red for secure aggro. Player shows overall threat. Target shows your threat against this unit." })
+        Option("combat", prefix .. "SpellIcon", "Cast bar spell icon", "toggle", true)
+        Option("support", prefix .. "Incoming", "Incoming healing", "toggle", true)
+        Option("support", prefix .. "Absorb", "Absorb shield strip", "toggle", true)
+        Option("support", prefix .. "LowHealth", "Pulse at low health", "toggle", false)
+        Option("support", prefix .. "LowThreshold", "Low health threshold (%)", "slider", 25, {
+            min=5, max=75, step=5, disabled=function() return not host:Get(prefix .. "LowHealth") end })
+        if title == "Target" then
+            Option("combat", prefix .. "Reaction", "Color health by reaction", "toggle", true, {
+                desc="Hostile red, neutral yellow and friendly green. Class colors take priority for players." })
+            Option("combat", prefix .. "InterruptColor", "Color casts by interrupt readiness", "toggle", true, {
+                desc="Green when ready, amber on cooldown, red when protected and gray when unknown." })
+            Option("support", prefix .. "TargetMini", "Target-of-target mini frame", "toggle", false)
+        else
+            Option("combat", prefix .. "ReserveMana", "Druid mana in animal forms", "toggle", false)
+            Option("combat", prefix .. "ComboPoints", "Combo points on portrait", "toggle", true)
+            Option("support", prefix .. "PetMini", "Pet mini frame", "toggle", false)
+            Option("support", prefix .. "FocusMini", "Focus mini frame", "toggle", false)
+        end
     end
     Option("portrait", prefix .. "Portrait2D", "Use 2D portraits", "toggle", false, {
         desc = "Use the game's flat unit portrait in place of the animated model." })

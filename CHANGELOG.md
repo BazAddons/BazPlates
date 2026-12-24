@@ -1,3 +1,9 @@
+# BazPlates v012
+
+- Added animated health and power fills, dragon artwork and slimmer nameplate borders.
+- Added unit status and group indicators, plus options for combo points, druid mana, pet and target-of-target frames.
+- Includes updated BazLib bar textures.
+
 # BazPlates v011
 
 - Open Unit Frames in BazPlates settings to customize your Player, Target, Party and Raid frames. The Target portrait starts on the right, facing your character.

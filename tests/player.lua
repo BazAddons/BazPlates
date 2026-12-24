@@ -24,6 +24,11 @@ function widget:GetAtlas() return self.atlas end
 function widget:SetTexCoord(...) self.coords = {...} end
 function widget:GetTexCoord() return unpack(self.coords) end
 function widget:RegisterUnitEvent(event, unit)
+    if self.unit=="pet" or self.unit=="targettarget" or self.unit=="focus" then
+        assert(unit==self.unit or event=="UNIT_PET" or event=="UNIT_TARGET")
+        self:RegisterEvent(event)
+        return
+    end
     assert(unit == self.unit and (unit == "player" or unit == "target" or unit:match("^party[1-4]$") or unit:match("^raid%d+$")))
     self:RegisterEvent(event)
 end
@@ -55,6 +60,7 @@ function widget:SetTimerDuration(duration, _, direction)
     self.duration, self.direction = duration, direction
 end
 local lines = {}
+function widget:AddMaskTexture(mask) self.attachedMask = mask end
 local create = widget.CreateTexture
 function widget:CreateTexture(name, layer, ...)
     local texture = create(self, name, layer, ...)
@@ -212,8 +218,8 @@ f.portrait.scripts.OnModelLoaded(f.portrait)
 assert(f.portrait.zoom == 1)
 local function CheckRows()
     local function near(a,b) return math.abs(a-b) < .001 end
-    assert(near(f.health.h * 26/40, f.health.row.h))
-    assert(near(f.power.h * 16/20, f.power.row.h))
+    assert(near(f.health.h * (f.health.fillName and 26/40 or 1), f.health.row.h))
+    assert(near(f.power.h * (f.power.fillName and 16/20 or 1), f.power.row.h))
     assert(near(f.health.row.h + f.power.row.h + f.cast.h, f.portrait.h))
     local scale = f.grip:GetScale()
     assert(scale > 0 and 21 * scale <= f.cast.h - 4 + .001)
@@ -226,15 +232,18 @@ local prefix = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-"
 assert(f.health.fillTexture == prefix.."Health-c60" and not f.health.desaturated)
 assert(f.power.fillTexture == prefix.."Mana-c60" and not f.power.desaturated)
 local plate = host.CreateBar(UIParent)
-local neutral = prefix.."Health-Status-c60"
+local neutral = "Interface\\AddOns\\BazPlates\\Skin\\Assets\\BazPolished.tga"
 local function tinted(bar)
     return bar.fillTexture == neutral and not bar.desaturated
 end
 assert(tinted(plate.fill))
+plate:SetBarSize(110, 10)
+assert(plate:GetInset() == 2 and plate:GetWidth() == 114 and plate:GetHeight() == 14)
+assert(plate.border:Draw() == 2 and host.BazSkin.BorderThickness() == 4)
 local progress = host.BazSkin.CreateProgressBar(UIParent, 110)
 progress:SetProgress(.5, "Half", .25, {r=.3, g=.6, b=.9})
-assert(progress.earned.atlas == neutral and not progress.earned.desaturated)
-assert(progress.rested.atlas == neutral and not progress.rested.desaturated and progress.earned.w == 50 and progress.rested.w == 25)
+assert(progress.earned.texture == neutral and not progress.earned.desaturated)
+assert(progress.rested.texture == neutral and not progress.rested.desaturated and progress.earned.w == 53 and progress.rested.w == 26.5)
 assert(progress.earned.tint[1] == .3 and progress.earned.tint[3] == .9)
 assert(#lines == 14 and lines[3].atlas == "common-framedivider")
 for i, bar in ipairs({f.power, f.cast}) do
@@ -462,15 +471,148 @@ local function SelectTarget(data)
     UpdateWatch()
     TestFire("PLAYER_TARGET_CHANGED")
 end
+-- Unit extras use the same options and secure click paths as normal frames.
+do
+    local originalCast, originalCombat = UnitCastingInfo, UnitAffectingCombat
+    local originalRegister, originalUnregister = RegisterUnitWatch, UnregisterUnitWatch
+    function RegisterUnitWatch(b)
+        if b.unit=="target" then return originalRegister(b) end
+        assert(not InCombatLockdown() and b.type1=="target" and b.type2=="togglemenu")
+        b:SetShown(UnitExists(b.unit))
+    end
+    function UnregisterUnitWatch(b)
+        if b.unit=="target" then return originalUnregister(b) end
+        assert(not InCombatLockdown())
+    end
+    function UnitIsPVP(u) return u=="target" end
+    function UnitFactionGroup() return "Alliance" end
+    function UnitAffectingCombat(u) return u=="target" end
+    function UnitGetIncomingHeals() return 20 end
+    function UnitGetTotalAbsorbs() return 45 end
+    function GetComboPoints() return 3 end
+    SelectTarget({name="Bandit",health=20,max=100,level=17,reaction=2})
+    local x=t.extras
+    options.playerHealthTexture.set(nil,"scuffed")
+    options.playerPowerTexture.set(nil,"polished")
+    assert(f.health.fillTexture:match("BazFill%.tga$") and f.power.fillTexture:match("BazPolished%.tga$"))
+    options.playerFlowBars.set(nil,"health")
+    assert(f.health.flowLoop.playing and not f.power.flowLoop.playing)
+    options.playerFlowBars.set(nil,"power")
+    assert(f.power.flowLoop.playing and not f.health.flowLoop.playing)
+    options.playerFlowBars.set(nil,"both")
+    options.playerHealthTexture.set(nil,"auto")
+    options.playerPowerTexture.set(nil,"auto")
+    assert(f.health.fillName and f.power.fillName)
+    TestUnits.target.tapped=true
+    TestFire("UNIT_HEALTH","target")
+    assert(t.health.classTint.r==t.health.classTint.g)
+    target.targetUnitTapped.set(nil,false)
+    assert(t.health.classTint.r>.7)
+    TestUnits.target.tapped=false
+    target.targetUnitTapped.set(nil,true)
+    target.targetUnitPortraitHits.set(nil,"both")
+    TestFire("UNIT_COMBAT","target","WOUND","",42)
+    assert(x.feedback.text=="-42" and x.feedback:IsShown())
+    TestFire("UNIT_COMBAT","target","HEAL","",18)
+    assert(x.feedback.text=="+18")
+    TestAdvance(1)
+    assert(not x.feedback:IsShown())
+    TestFire("UNIT_COMBAT","target","HEAL","",21)
+    TestFire("PLAYER_TARGET_CHANGED")
+    assert(not x.feedback:IsShown())
+    target.targetUnitPortraitHits.set(nil,"off")
+    target.targetUnitDragons.set(nil,false)
+    TestUnits.target.classification="elite"
+    TestFire("UNIT_CLASSIFICATION_CHANGED","target")
+    assert(not t.dragon:IsShown())
+    target.targetUnitDragons.set(nil,true)
+    assert(t.dragon:IsShown())
+    TestUnits.target.classification=nil
+    assert(x.combat:IsShown() and t.health.classTint.r>.7)
+    assert(x.heal:IsShown() and x.heal.points[1][1]=="TOPRIGHT" and x.shield:IsShown())
+    assert(f.extras.points[3]:IsShown() and not f.extras.points[4]:IsShown())
+    local oldType, oldClass = UnitPowerType, UnitClass
+    function UnitPowerType() return 3,"ENERGY" end
+    function UnitClass() return "Druid","DRUID" end
+    options.playerReserveMana.set(nil,true)
+    assert(f.extras.reserve:IsShown() and f.extras.reserve.value==power)
+    UnitPowerType,UnitClass=oldType,oldClass
+    TestFire("UNIT_DISPLAYPOWER","player")
+    assert(not f.extras.reserve:IsShown())
+    options.playerReserveMana.set(nil,false)
+    target.targetUnitLowHealth.set(nil,true)
+    target.targetUnitPvPFlag.set(nil,true)
+    target.targetUnitThreatLine.set(nil,true)
+    assert(x.pulse.playing and x.threat:IsShown() and x.pvp:IsShown())
+    TestUnits.target.health=100
+    TestUnits.target.reaction=4
+    TestFire("UNIT_FACTION","target")
+    assert(t.health.classTint.g>.7 and not x.pulse.playing)
+    assert(not x.heal:IsShown() and x.shield:IsShown())
+    TestUnits.target.reaction=5
+    TestFire("UNIT_FACTION","target")
+    assert(t.health.classTint.r<.4)
+    function UnitCastingInfo(u)
+        if u=="target" then return "Fireball",nil,123,10,1010,nil,nil,true end
+    end
+    TestFire("UNIT_SPELLCAST_START","target")
+    assert(x.spell.texture==123 and x.spell:IsShown() and t.cast:GetStatusBarTexture().vertex.r==.85)
+    target.targetUnitInterruptColor.set(nil,false)
+    assert(t.cast.fillName=="ui-castingbar-filling-standard")
+    target.targetUnitSpellIcon.set(nil,false)
+    assert(not x.spell:IsShown())
+    for _,u in ipairs({"pet","focus","targettarget"}) do
+        TestUnits[u]={name=u,health=30,max=50,level=10}
+    end
+    options.playerPetMini.set(nil,true)
+    options.playerFocusMini.set(nil,true)
+    target.targetUnitTargetMini.set(nil,true)
+    assert(x.targettarget.text.text=="targettarget" and x.targettarget.bar.value==30)
+    assert(f.extras.pet.text.text=="pet" and f.extras.focus.text.text=="focus")
+    options.playerPetMini.set(nil,false)
+    options.playerFocusMini.set(nil,false)
+    target.targetUnitTargetMini.set(nil,false)
+    assert(not x.targettarget:IsShown() and not f.extras.pet:IsShown() and not f.extras.focus:IsShown())
+    TestUnits.pet,TestUnits.focus,TestUnits.targettarget=nil,nil,nil
+    UnitCastingInfo,UnitAffectingCombat=originalCast,originalCombat
+    RegisterUnitWatch,UnregisterUnitWatch=originalRegister,originalUnregister
+    local hidden={}
+    local oldSecret=issecretvalue
+    function issecretvalue(v) return v==hidden end
+    function UnitGetIncomingHeals() return hidden end
+    function UnitGetTotalAbsorbs() return hidden end
+    TestUnits.target.health=50
+    TestFire("UNIT_HEALTH","target")
+    assert(not x.heal:IsShown() and not x.shield:IsShown())
+    issecretvalue=oldSecret
+    UnitGetIncomingHeals,UnitGetTotalAbsorbs,UnitIsPVP,UnitFactionGroup,GetComboPoints=nil,nil,nil,nil,nil
+    for _,key in ipairs({"LowHealth","PvPFlag","ThreatLine"}) do target["targetUnit"..key].set(nil,false) end
+    target.targetUnitInterruptColor.set(nil,true)
+    target.targetUnitSpellIcon.set(nil,true)
+    SelectTarget(nil)
+    print("Combat, reaction, prediction, combo, cast, low health and secure mini frames passed")
+end
 assert(options.playerFlow.get() and target.targetUnitFlow.get())
 assert(f.health.flowLoop.playing and f.power.flowLoop.playing and not f.cast.flow)
-assert(f.health.flowAnchor == f.health:GetStatusBarTexture())
-assert(f.power.flowAnchor == f.power:GetStatusBarTexture())
+local function checkFlowClip(bar)
+    local mask = bar.flowMask
+    assert(mask and bar.flow.attachedMask == mask)
+    for i, corner in ipairs({"TOPLEFT", "BOTTOMRIGHT"}) do
+        local point, anchor = bar.flow:GetPoint(i)
+        assert(point == corner and anchor == bar)
+        point, anchor = mask:GetPoint(i)
+        assert(point == corner and anchor == bar:GetStatusBarTexture())
+    end
+end
+checkFlowClip(f.health)
+checkFlowClip(f.power)
 assert(not f.dragon and not t.dragon:IsShown())
 assert(t.dragon.texture:match("EliteDragon%.blp$"))
 host:Command("dragon")
 SelectTarget({name="Normal", level=18, health=42, max=80})
 assert(t.health.flowLoop.playing and t.power.flowLoop.playing)
+checkFlowClip(t.health)
+checkFlowClip(t.power)
 options.playerFlow.set(nil, false)
 assert(not f.health.flowLoop.playing and t.power.flowLoop.playing)
 assert(not host:Get("playerFlow") and host:Get("targetUnitFlow"))
@@ -616,6 +758,7 @@ options.playerPortrait2D.set(nil, true)
 assert(f.flatPortrait:IsShown() and not f.portrait:IsShown() and f.flatPortrait.portraitUnit == "player")
 assert(options.playerRotation.disabled() and not t.flatPortrait:IsShown())
 options.playerClassColor.set(nil, true)
+assert(f.health.h == f.health.row.h)
 assert(tinted(f.health) and f.health.barColor[1] == .25 and not f.power.desaturated)
 target.targetUnitPortrait2D.set(nil, true)
 target.targetUnitClassColor.set(nil, true)

@@ -16,8 +16,8 @@ local CHAMFER = 2
 
 function host.CreateBar(parent)
     local bar = CreateFrame("Frame", nil, parent)
-    bar.border = Skin.CreateBorder(bar, { fillAlpha = 0.85, chamfer = CHAMFER })
-    bar.inset = Skin.BorderThickness(1)
+    bar.border = Skin.CreateBorder(bar, { fillAlpha = 0.85, chamfer = CHAMFER, bands = Skin.BAR_BORDER })
+    bar.inset = Skin.BorderThickness(1, Skin.BAR_BORDER)
 
     local fill = CreateFrame("StatusBar", nil, bar)
     fill:SetPoint("TOPLEFT", bar.inset, -bar.inset)

@@ -3,6 +3,7 @@
 local _, private = ...
 local host, AfterCombat = BazPlates, private.BazHost.AfterCombat
 local D = private.UnitDetails
+local X = private.UnitExtras
 local INSET = 4
 local BADGE_X, BADGE_Y = 12, 10
 local REST_SIZE, REST_Y = 30, 7
@@ -17,12 +18,29 @@ local function ForeverAtlas(name)
     return C_Texture.GetAtlasInfo(specific) and specific or name
 end
 
+-- Only the native atlases need extra height to compensate for transparent margins.
+local function FitFill(bar)
+    if bar.rowHeight then bar:SetHeight(bar.rowHeight * (bar.fillName and bar.stretch or 1)) end
+end
+
+local function SetTintedFill(bar)
+    local texture = bar.chosenTexture or host.BazSkin.STATUSBAR
+    if bar.tintTexture == texture then return end
+    bar.tintTexture = texture
+    bar:SetStatusBarTexture(texture)
+    bar:SetStatusBarDesaturated(false)
+    bar.fillName = nil
+    FitFill(bar)
+end
+
 local function SetFill(bar, name)
     if bar.fillName == name then return end
+    bar.tintTexture = nil
     bar:SetStatusBarTexture(ForeverAtlas(name))
     bar:SetStatusBarDesaturated(false)
     bar:SetStatusBarColor(1, 1, 1)
     bar.fillName = name
+    FitFill(bar)
 end
 
 -- Anchor dividers to the visible rows. The Forever health atlas has 26
@@ -53,7 +71,8 @@ end
 
 local function SizeBar(bar, height, font, textSize)
     bar.row:SetHeight(height)
-    bar:SetHeight(height * bar.stretch)
+    bar.rowHeight = height
+    FitFill(bar)
     local size = math.min(textSize, math.max(7, math.floor(height - 3)))
     if bar.face ~= font or bar.textSize ~= size then
         bar.label:SetFont(font, size, "OUTLINE")
@@ -67,7 +86,7 @@ end
 private.SizeUnitBar = SizeBar
 
 local sampleClasses = { "WARRIOR", "MAGE", "ROGUE", "PRIEST", "DRUID", "HUNTER", "WARLOCK", "PALADIN", "SHAMAN" }
-function private.ColorUnitHealth(bar, enabled, unit, sampleIndex)
+function private.ColorUnitHealth(bar, enabled, unit, sampleIndex, fallback)
     local class
     if enabled then
         if sampleIndex then
@@ -77,14 +96,12 @@ function private.ColorUnitHealth(bar, enabled, unit, sampleIndex)
             if issecretvalue and issecretvalue(class) then class = nil end
         end
     end
-    local color = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    if bar.classTint == color then return end
+    local color = (class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]) or fallback
+    if bar.classTint == color and bar.lastChoice == bar.chosenTexture then return end
+    bar.lastChoice = bar.chosenTexture
     bar.classTint = color
     if color then
-        if bar.fillName then
-            host.BazSkin.ApplyBarTexture(bar)
-            bar.fillName = nil
-        end
+        SetTintedFill(bar)
         bar:SetStatusBarColor(color.r, color.g, color.b)
     else
         SetFill(bar, PLAYER_BAR .. "Health")
@@ -110,7 +127,6 @@ local function Flow(bar, tint, power, enabled)
     if not bar.flow then
         local tex = bar:CreateTexture(nil, "ARTWORK", nil, 5)
         tex:SetTexture("Interface\\AddOns\\BazPlates\\Media\\Flow.tga", "CLAMP", "CLAMP", "LINEAR")
-        tex:SetAlpha(power and .64 or .88)
         local loop = bar:CreateAnimationGroup()
         loop:SetLooping("REPEAT")
         local flip = loop:CreateAnimation("FlipBook")
@@ -121,12 +137,27 @@ local function Flow(bar, tint, power, enabled)
         flip:SetFlipBookFrames(128)
         flip:SetFlipBookFrameWidth(0)
         flip:SetFlipBookFrameHeight(0)
+        -- Keep the flipbook at full scale. Only the mask follows the
+        -- native fill, including reverse fill and restricted unit values.
+        tex:SetPoint("TOPLEFT", bar, "TOPLEFT")
+        tex:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+        local mask = bar:CreateMaskTexture()
+        mask:SetTexture("Interface\\Buttons\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        tex:AddMaskTexture(mask)
+        bar.flowMask = mask
         bar.flow, bar.flowLoop = tex, loop
+    end
+    -- Let a chosen surface show through the moving highlights.
+    local strength = bar.chosenTexture and .38 or (power and .64 or .88)
+    if bar.flowStrength ~= strength then
+        bar.flow:SetAlpha(strength)
+        bar.flowStrength = strength
     end
     if bar.flowAnchor ~= fill then
         bar.flowAnchor = fill
-        bar.flow:ClearAllPoints()
-        bar.flow:SetAllPoints(fill)
+        bar.flowMask:ClearAllPoints()
+        bar.flowMask:SetPoint("TOPLEFT", fill, "TOPLEFT")
+        bar.flowMask:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
     end
     if bar.flowTint ~= tint then
         bar.flow:SetVertexColor(tint.r, tint.g, tint.b)
@@ -314,9 +345,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         if self.idle then self.idle:SetFont(font, self.cast.textSize, "OUTLINE") end
         if self.cast then
             self.cast.time:SetFont(font, self.cast.textSize, "OUTLINE")
-            self.cast.label:ClearAllPoints()
-            self.cast.label:SetPoint("LEFT", self.cast.row, "LEFT", 5, 0)
-            self.cast.label:SetPoint("RIGHT", self.cast.row, "RIGHT", Get("CastTime") and -38 or -5, 0)
+            X.Layout(self)
         end
         if self.sizing or (index and partyFrames[1] and partyFrames[1].sizing) then
             if sample then D.Refresh(self, nil, index)
@@ -377,7 +406,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
     local previewDragon
     local function UpdateDragon()
         if not isTarget then return end
-        local rank = previewDragon or UnitClassification(unit)
+        local rank = previewDragon or (Get("Dragons") and UnitClassification(unit))
         if issecretvalue and issecretvalue(rank) then rank = nil end
         frame.dragon:SetDesaturated(rank == "rare")
         frame.dragon:SetShown(rank == "rare" or rank == "elite")
@@ -629,32 +658,49 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         frame.status = status
     end
 
+    local function ChooseTexture(bar, key)
+        local choice = Get(key)
+        if choice == "polished" then bar.chosenTexture = host.BazSkin.STATUSBAR_POLISHED
+        elseif choice == "scuffed" then bar.chosenTexture = host.BazSkin.STATUSBAR_SCUFFED
+        elseif choice == "flat" then bar.chosenTexture = "Interface\\Buttons\\WHITE8X8"
+        else bar.chosenTexture = nil end
+    end
+
     local function UpdateHealth()
-        private.ColorUnitHealth(frame.health, Get("ClassColor"), unit)
-        if isTarget or isPlayer then Flow(frame.health, frame.health.classTint or green, false, Get("Flow")) end
+        local reaction
+        if isTarget then
+            if Get("Tapped") then reaction = X.Tapped(unit) end
+            if not reaction and Get("Reaction") then reaction = X.Reaction(unit) end
+        end
+        if frame.health.chosenTexture and not reaction then reaction = green end
+        private.ColorUnitHealth(frame.health, Get("ClassColor"), unit, nil, reaction)
+        if isTarget or isPlayer then Flow(frame.health, frame.health.classTint or green, false, Get("Flow") and Get("FlowBars") ~= "power") end
         SetResource(frame.health, UnitHealth(unit), UnitHealthMax(unit), Get("HealthText"))
+        if frame.extras then X.Health(frame) end
         UpdateStatus()
     end
 
     local function UpdatePower()
         local powerType, token = UnitPowerType(unit)
         local color = PowerBarColor and (PowerBarColor[token] or PowerBarColor[powerType])
-        if color and color.atlasElementName then
+        local tint = token == "MANA" and mana or (color and color.r and color.g and color.b and color)
+            or (token == "RAGE" and rage or mana)
+        if frame.power.chosenTexture then
+            SetTintedFill(frame.power)
+            frame.power:SetStatusBarColor(tint.r, tint.g, tint.b)
+        elseif color and color.atlasElementName then
             SetFill(frame.power, PLAYER_BAR .. color.atlasElementName)
         elseif color then
-            if frame.power.fillName then
-                frame.power.fillName = nil
-                host.BazSkin.ApplyBarTexture(frame.power)
-            end
-            frame.power:SetStatusBarColor(color.r, color.g, color.b)
+            SetTintedFill(frame.power)
+            frame.power:SetStatusBarColor(tint.r, tint.g, tint.b)
         else
             SetFill(frame.power, PLAYER_BAR .. "Mana")
         end
         if isTarget or isPlayer then
-            local tint = token == "MANA" and mana or (color and color.r and color.g and color.b and color)
-            Flow(frame.power, tint or (token == "RAGE" and rage or mana), true, Get("Flow"))
+            Flow(frame.power, tint, true, Get("Flow") and Get("FlowBars") ~= "health")
         end
         SetResource(frame.power, UnitPower(unit), UnitPowerMax(unit), Get("PowerText"))
+        if isPlayer then X.Resources(frame) end
         UpdateStatus()
     end
 
@@ -676,7 +722,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
 
     local function UpdateIdle()
         if not frame.idle then return end
-        if Get("TargetOfTarget") and not frame.cast:IsShown() and UnitExists("targettarget") then
+        if Get("TargetOfTarget") and not Get("TargetMini") and not frame.cast:IsShown() and UnitExists("targettarget") then
             local name = UnitName("targettarget")
             if not (issecretvalue and issecretvalue(name)) and not name then frame.idle:Hide(); return end
             frame.idle:SetFormattedText("Target: %s", name)
@@ -705,9 +751,9 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
 
     local function UpdateCast()
         local bar = frame.cast
-        local name, _, _, startMs, endMs = UnitCastingInfo(unit)
+        local name, _, icon, startMs, endMs, _, _, locked = UnitCastingInfo(unit)
         local channel = Missing(name)
-        if channel then name, _, _, startMs, endMs = UnitChannelInfo(unit) end
+        if channel then name, _, icon, startMs, endMs, _, locked = UnitChannelInfo(unit) end
         bar:SetScript("OnUpdate", nil)
         bar.time:Hide()
         bar.clock, bar.finish = nil, nil
@@ -721,7 +767,12 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
             if not (issecretvalue and issecretvalue(endMs)) and type(endMs) == "number" then bar.finish = endMs end
             if not channel and UnitCastingDuration then bar.clock = UnitCastingDuration(unit) end
         end
-        SetFill(bar, channel and CHANNEL_FILL or CAST_FILL)
+        if isTarget and Get("InterruptColor") then
+            if bar.fillName then SetTintedFill(bar) end
+        else
+            SetFill(bar, channel and CHANNEL_FILL or CAST_FILL)
+        end
+        X.Cast(frame, icon, locked)
         bar.label:SetFormattedText("%s", name)
         if channel then
             local duration = UnitChannelDuration and UnitChannelDuration(unit)
@@ -743,7 +794,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         UpdateHealth()
         UpdatePower()
         UpdateName()
-        if not index then UpdateCast() end
+        if not index then X.Signals(frame); UpdateCast() end
         UpdateLevel()
         UpdateDragon()
         UpdateRest()
@@ -766,6 +817,16 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
     end
     if isTarget then events.UNIT_TARGET = UpdateIdle end
     if not index then
+        events.UNIT_FACTION = function() UpdateHealth(); X.Signals(frame) end
+        events.UNIT_FLAGS = events.UNIT_FACTION
+        events.UNIT_THREAT_SITUATION_UPDATE = function() X.Signals(frame) end
+        events.UNIT_THREAT_LIST_UPDATE = events.UNIT_THREAT_SITUATION_UPDATE
+        if UnitGetTotalAbsorbs then events.UNIT_ABSORB_AMOUNT_CHANGED = function() X.Health(frame) end end
+        if UnitGetIncomingHeals then events.UNIT_HEAL_PREDICTION = function() X.Health(frame) end end
+        if isTarget then
+            events.UNIT_SPELLCAST_INTERRUPTIBLE = UpdateCast
+            events.UNIT_SPELLCAST_NOT_INTERRUPTIBLE = UpdateCast
+        end
         for _, action in ipairs({ "START", "STOP", "DELAYED", "INTERRUPTED", "FAILED",
             "CHANNEL_START", "CHANNEL_UPDATE", "CHANNEL_STOP" }) do
             events["UNIT_SPELLCAST_" .. action] = UpdateCast
@@ -864,6 +925,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         D.Build(frame, prefix, index ~= nil)
         if not index then
             frame.cast = NewBar(frame, frame.power, CAST_FILL, 1)
+            X.Build(frame, unit, Get)
             frame.cast.time = frame.cast:CreateFontString(nil, "OVERLAY")
             frame.cast.time:SetPoint("RIGHT", frame.cast.row, "RIGHT", -4, 0)
             frame.cast.time:Hide()
@@ -897,6 +959,12 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         frame:RegisterEvent("RAID_TARGET_UPDATE")
         if index then frame:RegisterEvent("PLAYER_TARGET_CHANGED") end
         frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+        if isTarget then
+            frame:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+        elseif isPlayer then
+            frame:RegisterEvent("COMBO_TARGET_CHANGED")
+            frame:RegisterEvent("PLAYER_TARGET_CHANGED")
+        end
         if not isPlayer then
             frame:RegisterEvent(index and "GROUP_ROSTER_UPDATE" or "PLAYER_TARGET_CHANGED")
             events.UNIT_LEVEL = function() UpdateLevel() end
@@ -922,9 +990,19 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         frame:RegisterEvent("PLAYER_REGEN_DISABLED")
         frame:RegisterEvent("PLAYER_REGEN_ENABLED")
         for event in pairs(events) do frame:RegisterUnitEvent(event, unit) end
-        frame:SetScript("OnEvent", function(self, event, first, second)
-            if isTarget and event == "PLAYER_TARGET_CHANGED" then previewDragon = nil end
+        if frame.extras then
+            frame:RegisterUnitEvent("UNIT_COMBAT", unit)
+            frame:HookScript("OnHide", X.ClearHit)
+        end
+        frame:SetScript("OnEvent", function(self, event, first, second, _, amount)
+            if isTarget and event == "PLAYER_TARGET_CHANGED" then
+                previewDragon = nil
+                X.ClearHit(self)
+            end
             if not Get("Frame") then return end
+            if self.extras and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED") then
+                X.Signals(self)
+            end
             if event == "PLAYER_REGEN_DISABLED" then
                 self.grip:FinishSizing()
                 self.grip:Hide()
@@ -936,6 +1014,10 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
             elseif not self:IsShown() or (not isPlayer and not UnitExists(unit)) then return
             elseif event == "RAID_TARGET_UPDATE" or (index and event == "PLAYER_TARGET_CHANGED") then
                 D.Refresh(self, unit)
+            elseif event == "UNIT_COMBAT" then X.Hit(self, second, amount)
+            elseif event == "SPELL_UPDATE_COOLDOWN" then
+                if self.cast:IsShown() and Get("InterruptColor") then UpdateCast() end
+            elseif isPlayer and (event == "PLAYER_TARGET_CHANGED" or event == "COMBO_TARGET_CHANGED") then X.Resources(self)
             elseif event == "PLAYER_LEVEL_CHANGED" then UpdateLevel(second)
             elseif event == "PLAYER_LEVEL_UP" then UpdateLevel(first)
             elseif event == "PLAYER_UPDATE_RESTING" then UpdateRest()
@@ -993,6 +1075,11 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         frame:SetSize(Get("Width"), Get("Height"))
         Layout(frame, frame:GetWidth(), frame:GetHeight())
         ApplyBadge(frame.health.face)
+        if frame.extras then
+            ChooseTexture(frame.health, "HealthTexture")
+            ChooseTexture(frame.power, "PowerTexture")
+            X.Minis(frame)
+        end
         if frame.cast then frame.cast.label:SetShown(Get("SpellName")) end
         frame:ClearAllPoints()
         local p = Get("Position")
@@ -1040,7 +1127,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         UpdateHealth()
         UpdatePower()
         UpdateName()
-        if not index then UpdateCast() end
+        if not index then X.Signals(frame); UpdateCast() end
         UpdateLevel()
         UpdateDragon()
         UpdateRest()

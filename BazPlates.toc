@@ -2,7 +2,7 @@
 ## Title: BazPlates
 ## Notes: Custom nameplates and player, target, party and raid frames with cast alerts, auras and group markers.
 ## Author: Baz4k
-## Version: 011
+## Version: 012
 ## X-License: MIT
 ## X-Copyright: Copyright (C) 2026 Baz Studios LLC
 ## X-Website: https://github.com/BazAddons/BazPlates
@@ -29,6 +29,7 @@ Indicators.lua
 Plates.lua
 CastBar.lua
 UnitDetails.lua
+UnitExtras.lua
 PlayerFrame.lua
 RaidFrame.lua
 Preview.lua
