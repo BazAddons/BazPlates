@@ -538,6 +538,10 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
         badge.number:SetFont(font, native and 13 or 11, "OUTLINE")
         local radius = style == "off" and 0 or badge:GetWidth() / 2
         local above = isPlayer and Get("Resting") and (REST_Y + REST_SIZE / 2 - INSET) or 0
+        if isPlayer and Get("ComboPoints") then
+            local class = select(2, UnitClass("player"))
+            if class == "ROGUE" or class == "DRUID" then above = math.max(above, 4) end
+        end
         local side = math.min(0, BADGE_X - radius)
         local below = math.min(0, BADGE_Y - radius)
         -- Clamp the stack as a unit so followers never pile up at the bottom.
@@ -947,6 +951,7 @@ local function RegisterUnitFrame(unit, prefix, title, index, sample)
             D.Tooltip(self)
         end)
         AddTrim(frame)
+        if isPlayer then frame.extras.rail:SetFrameLevel(frame.bazGame:GetFrameLevel()+1) end
         AddIndicators(frame)
         frame:SetScript("OnSizeChanged", Layout)
         AddGrip()

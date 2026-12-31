@@ -361,7 +361,7 @@ local function RegisterFrameOptions(title, prefix)
             Option("support", prefix .. "TargetMini", "Target-of-target mini frame", "toggle", false)
         else
             Option("combat", prefix .. "ReserveMana", "Druid mana in animal forms", "toggle", false)
-            Option("combat", prefix .. "ComboPoints", "Combo points on portrait", "toggle", true)
+            Option("combat", prefix .. "ComboPoints", "Combo gems above health", "toggle", true)
             Option("support", prefix .. "PetMini", "Pet mini frame", "toggle", false)
             Option("support", prefix .. "FocusMini", "Focus mini frame", "toggle", false)
         end

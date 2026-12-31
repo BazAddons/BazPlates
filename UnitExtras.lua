@@ -82,12 +82,23 @@ function X.Build(f, unit, get)
         reserve:SetStatusBarColor(.18,.53,1)
         reserve:Hide()
         x.reserve = reserve
-        x.points = {}
+        local rail = CreateFrame("Frame", nil, f)
+        rail:EnableMouse(false)
+        rail:SetPoint("TOPLEFT", f.health.row, "TOPLEFT", 0, 9)
+        rail:SetPoint("TOPRIGHT", f.health.row, "TOPRIGHT", 0, 9)
+        rail:SetHeight(14)
+        rail:Hide()
+        x.rail, x.points = rail, {}
         for i=1,5 do
-            local p = Strip(hud, 1,.76,.12,1)
-            p:SetPoint("BOTTOM", hud, "BOTTOM", (i-3)*7, 5)
-            p:SetSize(5,4)
-            x.points[i] = p
+            local socket = rail:CreateTexture(nil, "ARTWORK")
+            socket:SetTexture("Interface\\AddOns\\BazPlates\\Media\\ComboSocket.tga")
+            socket:SetSize(12,12)
+            socket:SetPoint("CENTER", rail, "CENTER", (i-3)*14, 0)
+            local gem = rail:CreateTexture(nil, "OVERLAY")
+            gem:SetTexture("Interface\\AddOns\\BazPlates\\Media\\ComboGem.tga")
+            gem:SetAllPoints(socket)
+            gem:Hide()
+            x.points[i] = gem
         end
     end
 end
@@ -103,11 +114,11 @@ function X.Layout(f)
     bar.label:SetPoint("LEFT", bar.row, "LEFT", x.get("SpellIcon") and size+5 or 5,0)
     bar.label:SetPoint("RIGHT", bar.row, "RIGHT", bar.time and x.get("CastTime") and -38 or -5,0)
     local side = f.mirrored and "TOPRIGHT" or "TOPLEFT"
-    local offset = f.mirrored and -2 or 2
+    local inward = f.mirrored and -1 or 1
     for i, icon in ipairs({x.combat,x.pvp}) do
         icon:ClearAllPoints()
         icon:SetSize(14,14)
-        icon:SetPoint(side, f.portrait, side, offset, -2-(i-1)*15)
+        icon:SetPoint(side, f.portrait, side, inward * (i == 1 and 8 or 2), -2-(i-1)*15)
     end
 end
 
@@ -212,7 +223,11 @@ function X.Resources(f)
             x.reserve:SetReverseFill(f.mirrored)
             x.reserve:Show()
         else x.reserve:Hide() end
-        local count = x.get("ComboPoints") and Read(GetComboPoints,"player","target") or 0
+        local enabled = x.get("ComboPoints")
+        local count = enabled and Read(GetComboPoints,"player","target") or 0
+        local class = select(2,UnitClass("player"))
+        x.rail:SetShown(enabled and (count > 0 or class == "ROGUE" or
+            (class == "DRUID" and UnitPowerType("player") == 3)))
         for i,p in ipairs(x.points) do p:SetShown(i<=count) end
     end
 end

@@ -489,7 +489,8 @@ do
     function UnitAffectingCombat(u) return u=="target" end
     function UnitGetIncomingHeals() return 20 end
     function UnitGetTotalAbsorbs() return 45 end
-    function GetComboPoints() return 3 end
+    local combo = 3
+    function GetComboPoints() return combo end
     SelectTarget({name="Bandit",health=20,max=100,level=17,reaction=2})
     local x=t.extras
     options.playerHealthTexture.set(nil,"scuffed")
@@ -531,7 +532,25 @@ do
     assert(x.combat:IsShown() and t.health.classTint.r>.7)
     assert(x.heal:IsShown() and x.heal.points[1][1]=="TOPRIGHT" and x.shield:IsShown())
     assert(f.extras.points[3]:IsShown() and not f.extras.points[4]:IsShown())
+    assert(f.extras.combat.points[1][4]==8 and x.combat.points[1][4]==-8)
+    assert(f.extras.pvp.points[1][4]==2 and x.pvp.points[1][4]==-2)
     local oldType, oldClass = UnitPowerType, UnitClass
+    function UnitClass() return "Rogue","ROGUE" end
+    for n=0,5 do
+        combo=n
+        TestFire("UNIT_POWER_UPDATE","player","COMBO_POINTS")
+        assert(f.extras.rail:IsShown())
+        for i,gem in ipairs(f.extras.points) do assert(gem:IsShown()==(i<=n)) end
+    end
+    options.playerComboPoints.set(nil,false)
+    assert(not f.extras.rail:IsShown())
+    options.playerComboPoints.set(nil,true)
+    combo=0
+    TestFire("PLAYER_TARGET_CHANGED")
+    assert(f.extras.rail:IsShown() and not f.extras.points[1]:IsShown())
+    UnitClass=oldClass
+    TestFire("COMBO_TARGET_CHANGED")
+    assert(not f.extras.rail:IsShown())
     function UnitPowerType() return 3,"ENERGY" end
     function UnitClass() return "Druid","DRUID" end
     options.playerReserveMana.set(nil,true)

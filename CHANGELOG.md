@@ -1,3 +1,4 @@
-# BazPlates v013
+# BazPlates v014
 
-- Fixed the enchanting item picker appearing behind the Professions window in the default UI and with Naowh Forever.
+- Combo points now light up as green gems above the player health bar for rogues and druids in Cat Form. Toggle them with **Combo gems above health** in the player frame settings.
+- Moved the crossed swords inward so the portrait border no longer covers the combat indicator.
